@@ -333,7 +333,7 @@ class BackupManager:
                     ).format(server.name),
                 )
             # pause to let people read message.
-            HelpersManagement.update_backup_config(
+            self.management_helper.update_backup_config(
                 backup_config["backup_id"],
                 {"status": json.dumps({"status": "Standby", "message": ""})},
             )
@@ -343,8 +343,7 @@ class BackupManager:
             self.fail_backup(e, backup_config, server)
             return False
 
-    @staticmethod
-    def fail_backup(why: Exception, backup_config: dict, server) -> None:
+    def fail_backup(self, why: Exception, backup_config: dict, server) -> None:
         """
         Fails the backup if an error is encountered during the backup.
 
@@ -373,7 +372,7 @@ class BackupManager:
                 results,
             )
 
-        HelpersManagement.update_backup_config(
+        self.management_helper.update_backup_config(
             backup_config["backup_id"],
             {"status": json.dumps({"status": "Failed", "message": f"{why}"})},
         )
@@ -516,7 +515,7 @@ class BackupManager:
             backup_config["max_backups"], backup_repository_path
         )
 
-        HelpersManagement.update_backup_config(
+        self.management_helper.update_backup_config(
             backup_config["backup_id"],
             {"status": json.dumps({"status": "Standby", "message": ""})},
         )

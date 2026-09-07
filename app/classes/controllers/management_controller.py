@@ -214,11 +214,10 @@ class ManagementController:
     def delete_backup_config(backup_id):
         HelpersManagement.remove_backup_config(backup_id)
 
-    @staticmethod
-    def update_backup_config(backup_id, updates):
+    def update_backup_config(self, backup_id, updates):
         if "backup_location" in updates:
             updates["backup_location"] = Helpers.wtol_path(updates["backup_location"])
-        return HelpersManagement.update_backup_config(backup_id, updates)
+        return self.management_helper.update_backup_config(backup_id, updates)
 
     def add_backup_config(self, data) -> str:
         if "backup_location" in data:

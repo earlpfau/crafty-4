@@ -479,22 +479,51 @@ class HelpersManagement:
         # Delete associated task when deleting backup config
         Schedules.delete().where(Schedules.action_id == backup_id).execute()
 
-    def add_backup_config(self, conf) -> str:
-        if "excluded_dirs" in conf:
-            dirs_to_exclude = ",".join(conf["excluded_dirs"])
-            conf["excluded_dirs"] = dirs_to_exclude
-        if len(self.get_backups_by_server(conf["server_id"], True)) <= 0:
-            conf["default"] = True
-        backup = Backups.create(**conf)
-        logger.debug("Creating new backup record.")
+    def add_backup_config(self, conf: dict) -> str:
+        data = conf.copy()
+
+        if "excluded_dirs" in data and isinstance(
+            data["excluded_dirs"], (list, tuple, set)
+        ):
+            data["excluded_dirs"] = ",".join(data["excluded_dirs"])
+
+        with self.database.atomic("IMMEDIATE"):
+            has_existing = (
+                Backups.select()
+                .where(
+                    (Backups.server_id == data["server_id"])
+                    & (Backups.default == True)  # pylint: disable=singleton-comparison
+                )
+                .exists()
+            )
+
+            if not has_existing:
+                data["default"] = True
+
+            backup = Backups.create(**data)
+
+        logger.debug(f"Created new backup record: {backup.backup_id}")
         return backup.backup_id
 
-    @staticmethod
-    def update_backup_config(backup_id, data):
-        if "excluded_dirs" in data:
-            dirs_to_exclude = ",".join(data["excluded_dirs"])
-            data["excluded_dirs"] = dirs_to_exclude
-        Backups.update(**data).where(Backups.backup_id == backup_id).execute()
+    def update_backup_config(self, backup_id: str, data: dict) -> int:
+        update_data = data.copy()
+
+        if "excluded_dirs" in update_data and isinstance(
+            update_data["excluded_dirs"], (list, tuple, set)
+        ):
+            update_data["excluded_dirs"] = ",".join(update_data["excluded_dirs"])
+
+        with self.database.atomic("IMMEDIATE"):
+            rows_updated = (
+                Backups.update(update_data)
+                .where(Backups.backup_id == backup_id)
+                .execute()
+            )
+
+        logger.debug(
+            f"Updated backup config {backup_id} ({rows_updated} row(s) affected)."
+        )
+        return rows_updated
 
     @staticmethod
     def get_excluded_backup_dirs(backup_id: int):
