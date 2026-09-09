@@ -184,6 +184,50 @@ file_delete_schema = {
 
 
 class ApiServersServerFilesIndexHandler(BaseApiHandler):
+    def _build_file_node(
+        self, raw_path: Path, formatted_path: str, backup_id: str, excluded_dirs: list
+    ) -> dict:
+        """Helper to construct individual file/directory payload dictionaries."""
+        is_dir = raw_path.is_dir()
+
+        try:
+            raw_size = os.path.getsize(raw_path)
+        except (OSError, IOError):
+            raw_size = 0
+        file_size = Helpers.human_readable_file_size(raw_size)
+
+        if backup_id:
+            node = {
+                "path": str(raw_path),
+                "dir": is_dir,
+                "excluded": str(raw_path) in excluded_dirs,
+            }
+            if not is_dir:
+                node["size"] = file_size
+            return node
+
+        lib_stat = raw_path.stat()
+        can_open, mime = self.file_helper.probably_can_open_file(str(raw_path))
+
+        node = {
+            "path": formatted_path,
+            "dir": is_dir,
+            "excluded": False,
+            "permissions": {
+                "can_read": os.access(raw_path, os.R_OK),
+                "can_write": os.access(raw_path, os.W_OK),
+                "can_execute": os.access(raw_path, os.X_OK),
+            },
+            "modified": datetime.fromtimestamp(lib_stat.st_mtime).strftime(
+                HUMAN_TIME_FORMAT
+            ),
+        }
+
+        if not is_dir:
+            node.update({"can_open": can_open, "mime": mime, "size": file_size})
+
+        return node
+
     def post(self, server_id: str, backup_id=None):
         """API getter method to get a directory or file. This is a post due to the
         get methods not accepting any input.
@@ -278,148 +322,54 @@ class ApiServersServerFilesIndexHandler(BaseApiHandler):
             self.set_status(304)
             return self.finish()
         if os.path.isdir(data["path"]):
-            # TODO: limit some columns for specific permissions?
             folder = data["path"]
             return_json = {
                 "root_path": {
                     "local_path": request_path,
                     "path": folder,
-                    "top": data["path"]
-                    == self.controller.servers.get_server_data_by_id(server_id)["path"],
+                    "top": data["path"] == server_path,
                     "modified": parent_modified,
                 }
             }
 
-            dir_list = []
-            unsorted_files = []
-            file_list = os.listdir(folder)
-            for item in file_list:
-                if os.path.isdir(os.path.join(folder, item)):
-                    dir_list.append(item)
-                else:
-                    unsorted_files.append(item)
+            dir_list, file_list_unsorted = [], []
+            for item in os.listdir(folder):
+                (
+                    dir_list
+                    if os.path.isdir(os.path.join(folder, item))
+                    else file_list_unsorted
+                ).append(item)
             file_list = sorted(dir_list, key=str.casefold) + sorted(
-                unsorted_files, key=str.casefold
+                file_list_unsorted, key=str.casefold
             )
+
+            excluded_dirs = (
+                self.controller.management.get_excluded_backup_dirs(backup_id)
+                if backup_id
+                else []
+            )
+            resolved_server = Path(server_path).resolve()
+
             for filename in file_list:
                 raw_path = Path(folder, filename).resolve()
-                lib_stat = Path(raw_path).stat()
-                can_open, mime = self.file_helper.probably_can_open_file(str(raw_path))
-                modified_time = datetime.fromtimestamp(lib_stat.st_mtime)
-                permissions = {
-                    "can_read": os.access(raw_path, os.R_OK),
-                    "can_write": os.access(raw_path, os.W_OK),
-                    "can_execute": os.access(raw_path, os.X_OK),
-                }
-                if backup_id:
-                    if str(
-                        raw_path
-                    ) in self.controller.management.get_excluded_backup_dirs(backup_id):
-                        if os.path.isdir(raw_path):
-                            return_json[filename] = {
-                                "path": str(PurePath(raw_path)),
-                                "dir": True,
-                                "excluded": True,
-                            }
-                        else:
-                            try:
-                                file_size = os.path.getsize(raw_path)
-                            except (OSError, IOError):
-                                file_size = 0
-                            return_json[filename] = {
-                                "path": str(PurePath(raw_path)),
-                                "dir": False,
-                                "excluded": True,
-                                "size": Helpers.human_readable_file_size(file_size),
-                            }
-                    else:
-                        if os.path.isdir(raw_path):
-                            return_json[filename] = {
-                                "path": str(PurePath(raw_path)),
-                                "dir": True,
-                                "excluded": False,
-                            }
-                        else:
-                            try:
-                                file_size = os.path.getsize(raw_path)
-                            except (OSError, IOError):
-                                file_size = 0
-                            return_json[filename] = {
-                                "path": str(PurePath(raw_path)),
-                                "dir": False,
-                                "excluded": False,
-                                "size": Helpers.human_readable_file_size(file_size),
-                            }
-                else:
-                    if os.path.isdir(raw_path):
-                        return_json[filename] = {
-                            "path": str(
-                                PurePath.relative_to(
-                                    PurePath(raw_path), PurePath(server_path)
-                                )
-                            ),
-                            "dir": True,
-                            "excluded": False,
-                            "permissions": permissions,
-                            "modified": modified_time.strftime(HUMAN_TIME_FORMAT),
-                        }
-                    else:
-                        try:
-                            file_size = os.path.getsize(raw_path)
-                        except (OSError, IOError):
-                            file_size = 0
-                        return_json[filename] = {
-                            "path": str(
-                                PurePath.relative_to(
-                                    PurePath(raw_path), PurePath(server_path)
-                                )
-                            ),
-                            "dir": False,
-                            "excluded": False,
-                            "can_open": can_open,
-                            "permissions": permissions,
-                            "mime": mime,
-                            "modified": modified_time.strftime(HUMAN_TIME_FORMAT),
-                            "size": Helpers.human_readable_file_size(file_size),
-                        }
-            self.finish_json(200, {"status": "ok", "data": return_json})
-        else:
-            try:
-                if Path(data["path"]).is_file():
-                    can_open, mime = self.file_helper.probably_can_open_file(
-                        data["path"]
-                    )
-                    modified_epoch = Path(data["path"]).stat().st_mtime
-                    modified_time = datetime.fromtimestamp(modified_epoch)
-                    try:
-                        file_size = os.path.getsize(data["path"])
-                    except (OSError, IOError):
-                        file_size = 0
-                    attributes = {
-                        "mime": mime,
-                        "modified": modified_time.strftime(HUMAN_TIME_FORMAT),
-                        "size": Helpers.human_readable_file_size(file_size),
-                        "modified_epoch": modified_epoch,
-                    }
-                    with open(data["path"], encoding="utf-8") as file:
-                        file_contents = file.read()
-                    self.finish_json(
-                        200,
+
+                try:
+                    formatted_path = str(raw_path.relative_to(resolved_server))
+                except ValueError as why:
+                    return self.finish_json(
+                        500,
                         {
-                            "status": "ok",
-                            "data": {
-                                "content": file_contents,
-                                "attributes": attributes,
-                            },
+                            "status": "error",
+                            "error": "VALUE ERROR",
+                            "error_data": f"Failed to load files with {why}",
                         },
                     )
-                else:
-                    raise OSError("Item is not a valid File")
-            except (UnicodeDecodeError, OSError) as ex:
-                self.finish_json(
-                    400,
-                    {"status": "error", "error": "DECODE_ERROR", "error_data": str(ex)},
+
+                return_json[filename] = self._build_file_node(
+                    raw_path, formatted_path, backup_id, excluded_dirs
                 )
+
+            self.finish_json(200, {"status": "ok", "data": return_json})
 
     def do_delete(self, data, auth_data, server_id):
         """Deletes a file. Called by API request handler
