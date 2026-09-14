@@ -15,6 +15,28 @@ logger = logging.getLogger(__name__)
 
 
 class ApiUsersIndexHandler(BaseApiHandler):
+    @staticmethod
+    def temp_password_fields(data: dict) -> dict:
+        """Temporary-password columns for a newly created user.
+
+        Args:
+            data (dict): The validated request body.
+
+        Returns:
+            dict: Empty unless the new user must change their password, in
+            which case the flag and, for a non -1 ``expires_hours``, the
+            expiry timestamp.
+        """
+        if not data.get("require_password_change", False):
+            return {}
+        fields = {"require_password_change": True}
+        expires_hours = data.get("expires_hours")
+        if expires_hours is not None and expires_hours != -1:
+            fields["password_expires"] = Helpers.get_utc_now() + timedelta(
+                hours=expires_hours
+            )
+        return fields
+
     def get(self):
         auth_data = self.authenticate_user()
         if not auth_data:
@@ -160,7 +182,6 @@ class ApiUsersIndexHandler(BaseApiHandler):
         roles = data.get("roles", None)
         hints = data.get("hints", True)
         theme = data.get("theme", "default")
-        require_password_change = data.get("require_password_change", False)
 
         if username.lower() in ["system", ""]:
             return self.finish_json(
@@ -245,17 +266,7 @@ class ApiUsersIndexHandler(BaseApiHandler):
             theme,
         )
         user_update_data = {"roles": roles, "lang": lang, "hints": hints}
-        if require_password_change:
-            user_update_data["require_password_change"] = True
-        expires_hours = data.get("expires_hours")
-        if (
-            require_password_change
-            and expires_hours is not None
-            and expires_hours != -1
-        ):
-            user_update_data["password_expires"] = Helpers.get_utc_now() + timedelta(
-                hours=expires_hours
-            )
+        user_update_data.update(self.temp_password_fields(data))
         self.controller.users.update_user(
             user_id,
             user_update_data,

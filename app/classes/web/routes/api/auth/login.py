@@ -88,6 +88,86 @@ class ApiAuthLoginHandler(BaseApiHandler):
         ]
         return recent_timestamps
 
+    @staticmethod
+    def _parse_password_expiry(value):
+        """Normalizes a ``password_expires`` column value.
+
+        It comes back as a string or a datetime depending on the driver, and
+        SQLite loses the timezone, so naive values are read as UTC.
+
+        Args:
+            value: The raw column value.
+
+        Returns:
+            Optional[datetime]: An aware datetime, or None when unset or
+            unparseable.
+        """
+        if not value:
+            return None
+        if isinstance(value, str):
+            try:
+                value = datetime.fromisoformat(value)
+            except (ValueError, TypeError):
+                return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value
+
+    def _temp_password_expired(self, user_data) -> bool:
+        """True if the user's temporary password is past its expiry."""
+        expires = self._parse_password_expiry(user_data.password_expires)
+        return expires is not None and expires < Helpers.get_utc_now()
+
+    def _reject_expired_temp_password(self, username: str, user_data):
+        """Logs the rejected attempt and writes the 401 response."""
+        auth_log.warning(
+            f"User {username} attempted login with expired temp password"
+            f" from {self.get_remote_ip()}"
+        )
+        self.controller.management.add_to_audit_log(
+            user_data.user_id,
+            "login rejected: temporary password expired",
+            None,
+            self.get_remote_ip(),
+        )
+        self.controller.log_attempt(self.get_remote_ip(), username)
+        return self.finish_json(
+            401,
+            {
+                "status": "error",
+                "error": "TEMP_PASSWORD_EXPIRED",
+                "error_data": self.helper.translation.translate(
+                    "login",
+                    "tempPasswordExpired",
+                    self.helper.get_setting("language"),
+                ),
+            },
+        )
+
+    def _login_response_data(self, user_data, token: str, valid_backup_code) -> dict:
+        """Builds the successful-login payload, noting a burned backup code
+        and a temporary password that still has to be changed."""
+        response_data = {
+            "token": token,
+            "user_id": str(user_data.user_id),
+            "page": "/panel/dashboard",
+        }
+        if valid_backup_code:
+            response_data["warning"] = self.helper.translation.translate(
+                "login",
+                "burnedBackupCode",
+                self.controller.users.get_user_lang_by_id(user_data.user_id),
+            )
+        if user_data.require_password_change:
+            response_data["require_password_change"] = True
+            self.controller.management.add_to_audit_log(
+                user_data.user_id,
+                "logged in with temporary password",
+                None,
+                self.get_remote_ip(),
+            )
+        return response_data
+
     def post(self):
         try:
             data = json.loads(self.request.body)  # Get request payload
@@ -268,41 +348,8 @@ class ApiAuthLoginHandler(BaseApiHandler):
             )
             logger.info(f"User: {user_data} Logged in from IP: {self.get_remote_ip()}")
 
-            # Check if temp password has expired
-            # password_expires may be a string or datetime from SQLite
-            password_expires = user_data.password_expires
-            if password_expires:
-                if isinstance(password_expires, str):
-                    try:
-                        password_expires = datetime.fromisoformat(password_expires)
-                    except (ValueError, TypeError):
-                        password_expires = None
-                if password_expires and password_expires.tzinfo is None:
-                    password_expires = password_expires.replace(tzinfo=timezone.utc)
-            if password_expires and password_expires < Helpers.get_utc_now():
-                auth_log.warning(
-                    f"User {username} attempted login with expired temp password"
-                    f" from {self.get_remote_ip()}"
-                )
-                self.controller.management.add_to_audit_log(
-                    user_data.user_id,
-                    "login rejected: temporary password expired",
-                    None,
-                    self.get_remote_ip(),
-                )
-                self.controller.log_attempt(self.get_remote_ip(), username)
-                return self.finish_json(
-                    401,
-                    {
-                        "status": "error",
-                        "error": "TEMP_PASSWORD_EXPIRED",
-                        "error_data": self.helper.translation.translate(
-                            "login",
-                            "tempPasswordExpired",
-                            self.helper.get_setting("language"),
-                        ),
-                    },
-                )
+            if self._temp_password_expired(user_data):
+                return self._reject_expired_temp_password(username, user_data)
 
             # record this login
             query = Users.select().where(Users.username == username.lower()).get()
@@ -320,28 +367,9 @@ class ApiAuthLoginHandler(BaseApiHandler):
 
             self.set_current_user(user_data.user_id, token)
 
-            # Build login response
-            response_data = {
-                "token": token,
-                "user_id": str(user_data.user_id),
-                "page": "/panel/dashboard",
-            }
-            if valid_backup_code:
-                response_data["warning"] = self.helper.translation.translate(
-                    "login",
-                    "burnedBackupCode",
-                    self.controller.users.get_user_lang_by_id(user_data.user_id),
-                )
-            if user_data.require_password_change:
-                response_data["require_password_change"] = True
-                response_data["page"] = "/panel/dashboard"
-                self.controller.management.add_to_audit_log(
-                    user_data.user_id,
-                    "logged in with temporary password",
-                    None,
-                    self.get_remote_ip(),
-                )
-
+            response_data = self._login_response_data(
+                user_data, token, valid_backup_code
+            )
             return self.finish_json(200, {"status": "ok", "data": response_data})
 
         # log this failed login attempt
