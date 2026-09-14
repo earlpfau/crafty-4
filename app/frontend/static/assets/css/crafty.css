@@ -708,7 +708,7 @@ div.form-group.reset-secret {
 
 .api-key-table .api-key-name {
     width: 100%;
-    word-break: break-word;
+    overflow-wrap: break-word;
 }
 
 .api-key-table .api-key-choice {

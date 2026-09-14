@@ -83,8 +83,7 @@ function buildApiKeysBlock(keys) {
                 </th>`)
         .join("");
     let rows = "";
-    for (let i = 0; i < keys.length; i++) {
-        let key = keys[i];
+    for (const key of keys) {
         let id = escapeHtml(key.id);
         let cells = actions.map(a => `
             <td class="api-key-choice">
@@ -148,18 +147,20 @@ async function applyKeyActions(userId, actions, token) {
     actions.revoke.forEach(id => calls.push(
         { id: id, url: `/api/v2/users/${userId}/key/${id}/revoke`, method: 'POST' }));
 
-    for (let i = 0; i < calls.length; i++) {
+    for (const call of calls) {
         try {
-            let res = await fetch(calls[i].url, {
-                method: calls[i].method,
+            let res = await fetch(call.url, {
+                method: call.method,
                 headers: { 'X-XSRFToken': token },
             });
             let responseData = await res.json();
             if (responseData.status !== "ok") {
-                failed.push(calls[i].id);
+                failed.push(call.id);
             }
         } catch (error) {
-            failed.push(calls[i].id);
+            // Reported back to the admin as a failed key, but log the cause
+            console.warn(`API key ${call.method} failed for ${call.id}`, error);
+            failed.push(call.id);
         }
     }
     return failed;
@@ -308,9 +309,8 @@ $(".reset_password").on("click", async function () {
     let presets = el.data("presets") || [];
     let defaultExpiry = el.data("default-expiry");
     let expiryOptions = '';
-    for (let i = 0; i < presets.length; i++) {
-        let p = presets[i];
-        let safeLabel = $("<div>").text(p.label).html();
+    for (const p of presets) {
+        let safeLabel = escapeHtml(p.label);
         let selected = (String(p.hours) === String(defaultExpiry)) ? ' selected' : '';
         let val = (p.hours === null) ? -1 : p.hours;
         expiryOptions += '<option value="' + val + '"' + selected + '>' + safeLabel + '</option>';
@@ -377,7 +377,7 @@ $(".reset_password").on("click", async function () {
                         require_password_change: requireChange,
                     };
                     if (requireChange) {
-                        body.expires_hours = parseInt($("#reset_expires").val());
+                        body.expires_hours = Number.parseInt($("#reset_expires").val(), 10);
                     }
                     let keyActions = readKeyActions();
                     // Names for the confirmation, read before the keys change
@@ -448,6 +448,8 @@ $(".reset_password").on("click", async function () {
                                 });
                             }
                         } catch (error) {
+                            // Shown to the admin as a generic failure; log the cause
+                            console.warn("Password reset request failed", error);
                             bootbox.alert({
                                 title: "Error",
                                 message: tResetError
@@ -462,7 +464,7 @@ $(".reset_password").on("click", async function () {
     // Wire up generate button after dialog renders
     setTimeout(function () {
         $("#btn_generate_password").on("click", function () {
-            let len = parseInt($("#reset_pw_length").val()) || 16;
+            let len = Number.parseInt($("#reset_pw_length").val(), 10) || 16;
             $("#reset_password_field").val(generatePassword(len));
         });
         // Toggle expiry visibility based on require change checkbox

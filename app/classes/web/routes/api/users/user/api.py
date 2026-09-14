@@ -8,6 +8,13 @@ from app.classes.web.base_api_handler import BaseApiHandler
 
 logger = logging.getLogger(__name__)
 
+# Repeated response strings, kept here so the wording stays consistent
+ERR_INVALID_DATA = "INVALID DATA"
+ERR_INVALID_KEY = "INVALID KEY"
+ERR_INVALID_KEY_ID = "INVALID KEY ID"
+ERR_NOT_AUTHORIZED = "NOT AUTHORIZED"
+ERR_UNAUTHORIZED_EDIT = "TRIED TO EDIT KEY WIHTOUT AUTH"
+
 
 class ApiUsersUserKeyHandler(BaseApiHandler):
     def get(self, user_id: str, key_id=None):
@@ -22,8 +29,8 @@ class ApiUsersUserKeyHandler(BaseApiHandler):
                     400,
                     {
                         "status": "error",
-                        "error": "INVALID DATA",
-                        "error_data": "INVALID KEY",
+                        "error": ERR_INVALID_DATA,
+                        "error_data": ERR_INVALID_KEY,
                     },
                 )
 
@@ -35,8 +42,8 @@ class ApiUsersUserKeyHandler(BaseApiHandler):
                     400,
                     {
                         "status": "error",
-                        "error": "NOT AUTHORIZED",
-                        "error_data": "TRIED TO EDIT KEY WIHTOUT AUTH",
+                        "error": ERR_NOT_AUTHORIZED,
+                        "error_data": ERR_UNAUTHORIZED_EDIT,
                     },
                 )
 
@@ -64,8 +71,8 @@ class ApiUsersUserKeyHandler(BaseApiHandler):
                 400,
                 {
                     "status": "error",
-                    "error": "NOT AUTHORIZED",
-                    "error_data": "TRIED TO EDIT KEY WIHTOUT AUTH",
+                    "error": ERR_NOT_AUTHORIZED,
+                    "error_data": ERR_UNAUTHORIZED_EDIT,
                 },
             )
         keys = []
@@ -157,8 +164,8 @@ class ApiUsersUserKeyHandler(BaseApiHandler):
                 400,
                 {
                     "status": "error",
-                    "error": "NOT AUTHORIZED",
-                    "error_data": "TRIED TO EDIT KEY WIHTOUT AUTH",
+                    "error": ERR_NOT_AUTHORIZED,
+                    "error_data": ERR_UNAUTHORIZED_EDIT,
                 },
             )
 
@@ -200,8 +207,8 @@ class ApiUsersUserKeyHandler(BaseApiHandler):
                     400,
                     {
                         "status": "error",
-                        "error": "INVALID DATA",
-                        "error_data": "INVALID KEY",
+                        "error": ERR_INVALID_DATA,
+                        "error_data": ERR_INVALID_KEY,
                     },
                 )
 
@@ -212,8 +219,8 @@ class ApiUsersUserKeyHandler(BaseApiHandler):
                     400,
                     {
                         "status": "error",
-                        "error": "INVALID KEY",
-                        "error_data": "INVALID KEY ID",
+                        "error": ERR_INVALID_KEY,
+                        "error_data": ERR_INVALID_KEY_ID,
                     },
                 )
 
@@ -224,8 +231,8 @@ class ApiUsersUserKeyHandler(BaseApiHandler):
                     400,
                     {
                         "status": "error",
-                        "error": "NOT AUTHORIZED",
-                        "error_data": "TRIED TO EDIT KEY WIHTOUT AUTH",
+                        "error": ERR_NOT_AUTHORIZED,
+                        "error_data": ERR_UNAUTHORIZED_EDIT,
                     },
                 )
 
@@ -263,8 +270,8 @@ class ApiUsersUserKeyRevokeHandler(BaseApiHandler):
                 400,
                 {
                     "status": "error",
-                    "error": "INVALID KEY",
-                    "error_data": "INVALID KEY ID",
+                    "error": ERR_INVALID_KEY,
+                    "error_data": ERR_INVALID_KEY_ID,
                 },
             )
 
@@ -273,8 +280,8 @@ class ApiUsersUserKeyRevokeHandler(BaseApiHandler):
                 400,
                 {
                     "status": "error",
-                    "error": "NOT AUTHORIZED",
-                    "error_data": "TRIED TO EDIT KEY WIHTOUT AUTH",
+                    "error": ERR_NOT_AUTHORIZED,
+                    "error_data": ERR_UNAUTHORIZED_EDIT,
                 },
             )
 

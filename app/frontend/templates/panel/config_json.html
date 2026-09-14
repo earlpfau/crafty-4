@@ -349,8 +349,8 @@
         presetError = 'Each preset must have a label.';
         return false;
       }
-      const hours = parseInt(hoursVal, 10);
-      if (isNaN(hours) || hours === 0 || hours < -1) {
+      const hours = Number.parseInt(hoursVal, 10);
+      if (Number.isNaN(hours) || hours === 0 || hours < -1) {
         presetError = 'Preset hours must be -1 (no expiry) or >= 1.';
         return false;
       }
@@ -371,8 +371,8 @@
     }
     // Handle temp_password_expiry_default
     if ('temp_password_expiry_default' in formDataObject) {
-      const defVal = parseInt(formDataObject.temp_password_expiry_default, 10);
-      if (isNaN(defVal) || defVal === 0 || defVal < -1) {
+      const defVal = Number.parseInt(formDataObject.temp_password_expiry_default, 10);
+      if (Number.isNaN(defVal) || defVal === 0 || defVal < -1) {
         $("#submit-status").html('');
         bootbox.alert("Default expiry must be -1 (no expiry) or >= 1.");
         return;
