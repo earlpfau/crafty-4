@@ -9,8 +9,8 @@ function escapeHtml(value) {
 }
 
 // Fetches a user's API keys. Returns null if the list can't be read, which
-// is distinct from [] (the user genuinely has none) because revocation now
-// depends on this list: a silent empty list would leave tokens alive.
+// is distinct from [] (the user genuinely has none) because revocation is
+// driven off this list: a silent empty list would leave tokens alive.
 async function fetchApiKeys(userId) {
     try {
         let res = await fetch(`/api/v2/users/${userId}/key`, {

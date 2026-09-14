@@ -61,8 +61,9 @@ class Authentication:
             try:
                 key = HelperUsers.get_user_api_key(key_id)
             except DoesNotExist:
-                # Deleting a key is how an API token gets revoked, so a token
-                # naming a key that's gone is simply no longer valid.
+                # Deleting a key is one of the two ways to revoke its tokens
+                # (the other is stamping its cutoff, checked below), so a
+                # token naming a key that's gone is no longer valid.
                 logger.debug(f"Token references deleted API key {key_id}")
                 return None
             if key is None:
