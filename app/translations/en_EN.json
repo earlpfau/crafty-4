@@ -857,7 +857,18 @@
         "requireChangeLabel": "Require password change on next login",
         "tempPasswordStatus": "Temporary password active",
         "expiresOn": "Password expires on",
-        "resetError": "Failed to reset password. Please try again."
+        "resetError": "Failed to reset password. Please try again.",
+        "apiKeysSection": "API Keys",
+        "keyName": "Name",
+        "keyActionDelete": "Delete",
+        "keyActionRevoke": "Revoke",
+        "keyActionKeep": "Keep",
+        "applyToAll": "Apply to every key",
+        "keyActionsHelp": "Revoke invalidates the key's current tokens; the owner can mint a new one with the same permissions. Delete removes the key for good. Click a column heading to apply it to every key.",
+        "keysRevoked": "Revoked API keys:",
+        "keysDeleted": "Deleted API keys:",
+        "keyActionFailed": "These API keys could not be updated:",
+        "keyLoadFailed": "Could not load this user's API keys. Any that exist will keep working - check the API Keys tab."
     },
     "userConfig": {
         "apiKey": "API Keys",

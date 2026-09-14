@@ -93,7 +93,10 @@ from app.classes.web.routes.api.users.user.passkey import (
     ApiUsersPasskeyVerifyHandler,
     ApiUsersPasskeyHandler,
 )
-from app.classes.web.routes.api.users.user.api import ApiUsersUserKeyHandler
+from app.classes.web.routes.api.users.user.api import (
+    ApiUsersUserKeyHandler,
+    ApiUsersUserKeyRevokeHandler,
+)
 from app.classes.web.routes.api.users.user.reset_password import (
     ApiUsersUserResetPasswordHandler,
 )
@@ -230,6 +233,11 @@ def api_handlers(handler_args):
         (
             r"/api/v2/users/([0-9]+)/key/([0-9]+)/?",
             ApiUsersUserKeyHandler,
+            handler_args,
+        ),
+        (
+            r"/api/v2/users/([0-9]+)/key/([0-9]+)/revoke/?",
+            ApiUsersUserKeyRevokeHandler,
             handler_args,
         ),
         (

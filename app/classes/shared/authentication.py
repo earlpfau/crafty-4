@@ -5,6 +5,8 @@ from typing import Optional, Dict, Any, Tuple
 import jwt
 from jwt import PyJWTError
 
+from peewee import DoesNotExist
+
 from app.classes.models.users import HelperUsers, ApiKeys
 from app.classes.controllers.management_controller import ManagementController
 
@@ -56,27 +58,42 @@ class Authentication:
         key: Optional[ApiKeys] = None
         if "token_id" in data:
             key_id = data["token_id"]
-            key = HelperUsers.get_user_api_key(key_id)
+            try:
+                key = HelperUsers.get_user_api_key(key_id)
+            except DoesNotExist:
+                # Deleting a key is how an API token gets revoked, so a token
+                # naming a key that's gone is simply no longer valid.
+                logger.debug(f"Token references deleted API key {key_id}")
+                return None
             if key is None:
                 return None
         user_id: str = data["user_id"]
         user = HelperUsers.get_user(user_id)
+        if key is not None:
+            # An API key token is judged against its own key's cutoff, not the
+            # user's session cutoff, so a password change can revoke one key
+            # and leave another working. NULL means never revoked.
+            key_valid_from = self._as_datetime(key.valid_tokens_from)
+            if key_valid_from is not None and int(key_valid_from.timestamp()) >= iat:
+                return None
+            # Success!
+            return key, data, user
         # TODO: Have a cache or something so we don't constantly
         # have to query the database
-        valid_tokens_from_str = user.get("valid_tokens_from")
-        # It's possible this will be a string or a dt coming from the DB
-        # We need to account for that
-        try:
-            valid_tokens_from_dt = datetime.strptime(
-                valid_tokens_from_str, "%Y-%m-%d %H:%M:%S.%f%z"
-            )
-        except TypeError:
-            valid_tokens_from_dt = valid_tokens_from_str
-        # Convert the string to a datetime object
+        valid_tokens_from_dt = self._as_datetime(user.get("valid_tokens_from"))
         if int(valid_tokens_from_dt.timestamp()) < iat:
             # Success!
             return key, data, user
         return None
+
+    @staticmethod
+    def _as_datetime(value) -> Optional[datetime]:
+        """Depending on the driver these columns come back as a string or as
+        a datetime, so normalize before comparing."""
+        try:
+            return datetime.strptime(value, "%Y-%m-%d %H:%M:%S.%f%z")
+        except TypeError:
+            return value
 
     def check_err(
         self,

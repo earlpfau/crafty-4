@@ -435,6 +435,14 @@ class UsersController:
             name, user_id, superuser, server_permissions_mask, crafty_permissions_mask
         )
 
+    @staticmethod
+    def revoke_user_api_key(key_id: str):
+        return HelperUsers.revoke_user_api_key(key_id)
+
+    @staticmethod
+    def revoke_all_user_api_keys(user_id: str):
+        return HelperUsers.revoke_all_user_api_keys(user_id)
+
     def delete_user_api_keys(self, user_id: str):
         return self.users_helper.delete_user_api_keys(user_id)
 

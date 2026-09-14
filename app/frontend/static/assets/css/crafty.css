@@ -688,3 +688,64 @@ div.form-group.reset-secret {
 }
 
 /**************************************************************/
+
+/* Per-key delete/revoke/keep table in the password change/reset dialog.
+   Radios are bare inputs rather than .form-check children: the theme
+   redefines .form-check (and .form-check-label) to display:block later in
+   base-style.css than Bootstrap defines .form-check-inline, so the inline
+   variant loses and every radio drops onto its own line. */
+.api-key-table {
+    margin-bottom: 0.5rem;
+}
+
+.api-key-table th,
+.api-key-table td {
+    /* The dialog centers its text; a table has to opt out of that. */
+    text-align: left;
+    padding: 0.4rem 0.5rem;
+    vertical-align: middle;
+}
+
+.api-key-table .api-key-name {
+    width: 100%;
+    word-break: break-word;
+}
+
+.api-key-table .api-key-choice {
+    width: 1%;
+    text-align: center;
+    white-space: nowrap;
+    padding-left: 0.9rem;
+    padding-right: 0.9rem;
+}
+
+.api-key-table .api-key-choice label {
+    display: block;
+    margin: 0;
+    cursor: pointer;
+}
+
+.api-key-table .api-key-choice input {
+    margin: 0;
+    cursor: pointer;
+}
+
+/* Column heading that applies its action to every key */
+.api-key-all {
+    padding: 0;
+    background: none;
+    border: none;
+    border-bottom: 1px dotted currentColor;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.api-key-all:hover,
+.api-key-all:focus {
+    color: var(--info);
+}
+
+.api-key-help {
+    text-align: left;
+}

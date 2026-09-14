@@ -1,0 +1,21 @@
+<script>
+  // Strings for the API key block in the password change/reset dialogs,
+  // read by userSettings.js. Included by every page that loads that file so
+  // the two copies cannot drift apart.
+  // json_encode, not template interpolation, so apostrophes in a translation
+  // don't come through HTML escaped inside this script tag.
+  window.apiKeyTranslations = {
+    apiKeys: {% raw json_encode(translate('tempPassword', 'apiKeysSection', data['lang'])) %},
+    keyName: {% raw json_encode(translate('tempPassword', 'keyName', data['lang'])) %},
+    keyActionDelete: {% raw json_encode(translate('tempPassword', 'keyActionDelete', data['lang'])) %},
+    keyActionRevoke: {% raw json_encode(translate('tempPassword', 'keyActionRevoke', data['lang'])) %},
+    keyActionKeep: {% raw json_encode(translate('tempPassword', 'keyActionKeep', data['lang'])) %},
+    applyToAll: {% raw json_encode(translate('tempPassword', 'applyToAll', data['lang'])) %},
+    keyActionsHelp: {% raw json_encode(translate('tempPassword', 'keyActionsHelp', data['lang'])) %},
+    fullAccess: {% raw json_encode(translate('apiKeys', 'fullAccess', data['lang'])) %},
+    keysRevoked: {% raw json_encode(translate('tempPassword', 'keysRevoked', data['lang'])) %},
+    keysDeleted: {% raw json_encode(translate('tempPassword', 'keysDeleted', data['lang'])) %},
+    keyActionFailed: {% raw json_encode(translate('tempPassword', 'keyActionFailed', data['lang'])) %},
+    keyLoadFailed: {% raw json_encode(translate('tempPassword', 'keyLoadFailed', data['lang'])) %},
+  };
+</script>

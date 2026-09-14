@@ -77,6 +77,8 @@ class ApiKeys(BaseModel):
     server_permissions = CharField(default="00000000")
     crafty_permissions = CharField(default="000")
     full_access = BooleanField(default=False)
+    # Tokens issued before this are rejected. NULL means never revoked.
+    valid_tokens_from = DateTimeField(null=True, default=None)
 
     class Meta:
         table_name = "api_keys"
@@ -435,6 +437,25 @@ class HelperUsers:
                 ApiKeys.full_access: full_access,
             }
         ).execute()
+
+    @staticmethod
+    def revoke_user_api_key(key_id: str):
+        """Invalidates a key's outstanding tokens without deleting the key,
+        so its owner can mint a new one with the same permissions."""
+        return (
+            ApiKeys.update(valid_tokens_from=Helpers.get_utc_now())
+            .where(ApiKeys.token_id == key_id)
+            .execute()
+        )
+
+    @staticmethod
+    def revoke_all_user_api_keys(user_id: str):
+        """Same as revoke_user_api_key, for every key a user owns."""
+        return (
+            ApiKeys.update(valid_tokens_from=Helpers.get_utc_now())
+            .where(ApiKeys.user_id == user_id)
+            .execute()
+        )
 
     @staticmethod
     def delete_user_api_keys(user_id: str):

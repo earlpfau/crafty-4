@@ -2,6 +2,8 @@ import json
 import logging
 
 from jsonschema import ValidationError, validate
+from peewee import DoesNotExist
+
 from app.classes.web.base_api_handler import BaseApiHandler
 
 logger = logging.getLogger(__name__)
@@ -54,10 +56,10 @@ class ApiUsersUserKeyHandler(BaseApiHandler):
                 {"status": "ok", "data": data_key},
             )
 
-        if (
-            str(user_id) != str(auth_data[4]["user_id"])
-            and not auth_data[4]["superuser"]
-        ):
+        # Listing keys (names and permissions, never tokens) is allowed for
+        # anyone who may edit the user, so the password reset dialog can offer
+        # to revoke them.
+        if not self.can_modify_user(auth_data[1], auth_data, user_id):
             return self.finish_json(
                 400,
                 {
@@ -215,10 +217,9 @@ class ApiUsersUserKeyHandler(BaseApiHandler):
                     },
                 )
 
-            if (
-                str(target_key.user_id) != str(auth_data[4]["user_id"])
-                and not auth_data[4]["superuser"]
-            ):
+            # Anyone who may edit the user may delete their keys; resetting
+            # that user's password is already a full account takeover.
+            if not self.can_modify_user(auth_data[1], auth_data, target_key.user_id_id):
                 return self.finish_json(
                     400,
                     {
@@ -242,3 +243,52 @@ class ApiUsersUserKeyHandler(BaseApiHandler):
                 200,
                 {"status": "ok", "data": {"id": key_id}},
             )
+
+
+class ApiUsersUserKeyRevokeHandler(BaseApiHandler):
+    """Invalidates a key's outstanding tokens while keeping the key itself,
+    so its owner can mint a fresh token with the same permissions."""
+
+    def post(self, _user_id: str, key_id: str):
+        auth_data = self.authenticate_user()
+        if not auth_data:
+            return
+
+        try:
+            target_key = self.controller.users.get_user_api_key(key_id)
+        except DoesNotExist:
+            target_key = None
+        if not target_key:
+            return self.finish_json(
+                400,
+                {
+                    "status": "error",
+                    "error": "INVALID KEY",
+                    "error_data": "INVALID KEY ID",
+                },
+            )
+
+        if not self.can_modify_user(auth_data[1], auth_data, target_key.user_id_id):
+            return self.finish_json(
+                400,
+                {
+                    "status": "error",
+                    "error": "NOT AUTHORIZED",
+                    "error_data": "TRIED TO EDIT KEY WIHTOUT AUTH",
+                },
+            )
+
+        self.controller.users.revoke_user_api_key(key_id)
+
+        self.controller.management.add_to_audit_log(
+            auth_data[4]["user_id"],
+            f"Revoked tokens for API key {target_key.name} "
+            f"(ID: {key_id}) of user with UID: {target_key.user_id_id}",
+            server_id=None,
+            source_ip=self.get_remote_ip(),
+        )
+
+        return self.finish_json(
+            200,
+            {"status": "ok", "data": {"id": key_id}},
+        )

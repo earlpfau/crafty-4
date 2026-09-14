@@ -15,5 +15,8 @@ class ApiAuthInvalidateTokensHandler(BaseApiHandler):
         self.controller.users.raw_update_user(
             auth_data[4]["user_id"], {"valid_tokens_from": Helpers.get_utc_now()}
         )
+        # API key tokens have their own per-key cutoff, and this endpoint
+        # exists to invalidate everything, so stamp those too.
+        self.controller.users.revoke_all_user_api_keys(auth_data[4]["user_id"])
 
         self.finish_json(200, {"status": "ok"})

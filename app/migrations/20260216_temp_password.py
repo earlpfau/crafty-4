@@ -9,7 +9,14 @@ def migrate(migrator, database, **kwargs):
         require_password_change=peewee.BooleanField(default=False),
         password_expires=peewee.DateTimeField(null=True, default=None),
     )
+    # Per-key token cutoff, so a password reset can revoke one key's tokens
+    # while leaving another's alone. NULL means the key has never been revoked.
+    migrator.add_columns(
+        "api_keys",
+        valid_tokens_from=peewee.DateTimeField(null=True, default=None),
+    )
 
 
 def rollback(migrator, database, **kwargs):
     migrator.drop_columns("users", ["require_password_change", "password_expires"])
+    migrator.drop_columns("api_keys", ["valid_tokens_from"])
