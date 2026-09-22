@@ -303,6 +303,19 @@ class Stats:
 
         return ping_data
 
+    @staticmethod
+    def parse_server_nethernet_ping(ping_obj: object):
+        ping_data = {
+            "online": ping_obj.get("server_player_count", 0),
+            "max": ping_obj.get("server_player_max", 0),
+            "players": [],
+            "server_description": ping_obj.get("server_motd", ""),
+            "server_version": ping_obj.get("server_version_name", ""),
+            "server_icon": False,
+        }
+
+        return ping_data
+
     def record_stats(self):
         stats_to_send = self.get_node_stats()
         node_stats = stats_to_send["node_stats"]

@@ -9,6 +9,7 @@ import uuid
 import random
 
 from app.classes.remote_stats.raknet_ping import RaknetPing
+from app.classes.remote_stats.nethernet_ping import NethernetPing
 
 from app.classes.shared.console import Console
 
@@ -195,3 +196,18 @@ def ping_raknet(ip, port):
         return brp.ping()
     except:
         logger.exception("Unable to get RakNet stats")
+
+
+def ping_nethernet(ip, port=7551):
+    rand = random.Random()
+    try:
+        # pylint: disable=consider-using-f-string
+        rand.seed("".join(re.findall("..", "%012x" % uuid.getnode())))
+        client_guid = rand.getrandbits(64)
+    except:
+        client_guid = 0
+    try:
+        with NethernetPing(ip, port, client_guid) as bnp:
+            return bnp.ping()
+    except:
+        logger.exception("Unable to get NetherNet stats")
