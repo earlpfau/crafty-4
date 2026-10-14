@@ -151,6 +151,21 @@ class UsersController:
                 "error": "typeBool",
                 "fill": True,
             },
+            "require_password_change": {
+                "type": "boolean",
+                "examples": [False],
+                "title": "Require Password Change",
+                "error": "typeBool",
+                "fill": True,
+            },
+            "password_expires": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "examples": [None],
+                "title": "Password Expires",
+                "error": "typeString",
+                "fill": True,
+            },
         }
 
     # **********************************************************************************
@@ -212,6 +227,26 @@ class UsersController:
     def get_created_servers(exec_user_id):
         return HelperServers.get_total_owned_servers(exec_user_id)
 
+    def _password_change_fields(self, password: str, base_data: dict) -> dict:
+        """Fields to write alongside a new password: the hash, a fresh session
+        cutoff, and clearing any temporary-password flags now satisfied.
+
+        Args:
+            password (str): The new plaintext password.
+            base_data (dict): The user's current stored data.
+
+        Returns:
+            dict: Columns to merge into the update.
+        """
+        fields = {
+            "password": self.helper.encode_pass(password),
+            "valid_tokens_from": self.helper.get_utc_now(),
+        }
+        if base_data.get("require_password_change"):
+            fields["require_password_change"] = False
+            fields["password_expires"] = None
+        return fields
+
     def update_user(self, user_id: str, user_data=None, user_crafty_data=None):
         # check if user crafty perms were updated
         if user_crafty_data is None:
@@ -248,7 +283,9 @@ class UsersController:
                 )
             elif key == "password":
                 if user_data["password"] is not None and user_data["password"] != "":
-                    up_data["password"] = self.helper.encode_pass(user_data["password"])
+                    up_data.update(
+                        self._password_change_fields(user_data["password"], base_data)
+                    )
             elif key == "lang":
                 up_data["lang"] = user_data["lang"]
             elif key == "hints":
@@ -414,6 +451,14 @@ class UsersController:
         return self.users_helper.add_user_api_key(
             name, user_id, superuser, server_permissions_mask, crafty_permissions_mask
         )
+
+    @staticmethod
+    def revoke_user_api_key(key_id: str):
+        return HelperUsers.revoke_user_api_key(key_id)
+
+    @staticmethod
+    def revoke_all_user_api_keys(user_id: str):
+        return HelperUsers.revoke_all_user_api_keys(user_id)
 
     def delete_user_api_keys(self, user_id: str):
         return self.users_helper.delete_user_api_keys(user_id)

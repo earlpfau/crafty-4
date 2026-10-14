@@ -246,6 +246,40 @@ class BaseHandler(tornado.web.RequestHandler):
             "mfa"
         )
 
+    # Routes a user under a forced password change may still reach so they can
+    # resolve the gate: the password change itself and logout. Compiled once.
+    _PW_CHANGE_EXEMPT_ROUTES = (
+        ("PATCH", re.compile(r"^/api/v2/users/@me/?$")),
+        ("POST", re.compile(r"^/api/v2/auth/invalidate_tokens/?$")),
+    )
+
+    def is_password_change_required(self, user, token_data) -> bool:
+        """Single source of truth for the temporary-password gate, shared by
+        the API (``authenticate_user``) and the panel (``PanelHandler.get``)
+        so the two cannot drift.
+
+        API-key sessions bypass the gate (they are not interactive logins),
+        and the password-change and logout endpoints stay reachable so the
+        user can clear the flag.
+
+        Args:
+            user (dict): dictionary of user object
+            token_data (dict): decoded token data
+
+        Returns:
+            bool: True if this request must be blocked because the user has an
+            active ``require_password_change`` flag.
+        """
+        if not user.get("require_password_change"):
+            return False
+        # API keys are not interactive user sessions; they bypass the gate.
+        if token_data.get("token_id"):
+            return False
+        for method, pattern in self._PW_CHANGE_EXEMPT_ROUTES:
+            if self.request.method == method and pattern.match(self.request.path):
+                return False
+        return True
+
     def authenticate_user(
         self,
     ) -> t.Optional[
@@ -310,6 +344,22 @@ class BaseHandler(tornado.web.RequestHandler):
                         "status": "error",
                         "error": "ACCESS_DENIED",
                         "error_data": (f"{warning} <br><a href='{url}'>{goto}</a>"),
+                    },
+                )
+
+            # Temp password gate: block all requests except password change
+            # and logout if user must change their password
+            if self.is_password_change_required(user, token_data):
+                return self.finish_json(
+                    403,
+                    {
+                        "status": "error",
+                        "error": "PASSWORD_CHANGE_REQUIRED",
+                        "error_data": self.helper.translation.translate(
+                            "login",
+                            "passwordChangeRequired",
+                            user["lang"],
+                        ),
                     },
                 )
 

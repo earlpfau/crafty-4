@@ -151,6 +151,30 @@ config_json_schema = {
             "error": "typeBool",
             "fill": True,
         },
+        "temp_password_expiry_presets": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "hours": {
+                        "type": "integer",
+                        "oneOf": [{"const": -1}, {"minimum": 1}],
+                    },
+                    "label": {"type": "string", "minLength": 1},
+                },
+                "required": ["hours", "label"],
+                "additionalProperties": False,
+            },
+            "minItems": 1,
+            "error": "typeList",
+            "fill": True,
+        },
+        "temp_password_expiry_default": {
+            "type": "integer",
+            "oneOf": [{"const": -1}, {"minimum": 1}],
+            "error": "typeInteger",
+            "fill": True,
+        },
         "silent_notif_fields": {
             "type": "array",
             "error": "typeList",

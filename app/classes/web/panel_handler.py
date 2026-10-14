@@ -278,6 +278,9 @@ class PanelHandler(BaseHandler):
         )
 
         api_key, token_data, exec_user = self.current_user
+        if self.is_password_change_required(exec_user, token_data):
+            self.redirect("/login")
+            return
         superuser = exec_user["superuser"]
         if api_key is not None:
             superuser = superuser and api_key.full_access
@@ -1018,6 +1021,17 @@ class PanelHandler(BaseHandler):
                     exec_user["user_id"]
                 )
 
+            # Load temp password expiry presets from config, falling back to
+            # the MASTER_CONFIG defaults if the keys aren't present yet.
+            page_data["temp_password_expiry_presets"] = self.helper.get_setting(
+                "temp_password_expiry_presets",
+                MASTER_CONFIG["temp_password_expiry_presets"],
+            )
+            page_data["temp_password_expiry_default"] = self.helper.get_setting(
+                "temp_password_expiry_default",
+                MASTER_CONFIG["temp_password_expiry_default"],
+            )
+
             page_data["active_link"] = "panel_config"
             template = "panel/panel_config.html"
 
@@ -1135,6 +1149,14 @@ class PanelHandler(BaseHandler):
                 page_data["super-disabled"] = "disabled"
 
             page_data["exec_user"] = exec_user["user_id"]
+            page_data["temp_password_expiry_presets"] = self.helper.get_setting(
+                "temp_password_expiry_presets",
+                MASTER_CONFIG["temp_password_expiry_presets"],
+            )
+            page_data["temp_password_expiry_default"] = self.helper.get_setting(
+                "temp_password_expiry_default",
+                MASTER_CONFIG["temp_password_expiry_default"],
+            )
 
             page_data["manager"] = {
                 "user_id": -100,
@@ -1643,6 +1665,18 @@ class PanelHandler(BaseHandler):
             if exec_user["email"] == "default@example.com":
                 page_data["user"]["email"] = ""
             page_data["passkey_enabled"] = self.controller.passkey.is_enabled()
+
+            # Load temp password expiry presets from config, falling back to
+            # the MASTER_CONFIG defaults if the keys aren't present yet.
+            page_data["temp_password_expiry_presets"] = self.helper.get_setting(
+                "temp_password_expiry_presets",
+                MASTER_CONFIG["temp_password_expiry_presets"],
+            )
+            page_data["temp_password_expiry_default"] = self.helper.get_setting(
+                "temp_password_expiry_default",
+                MASTER_CONFIG["temp_password_expiry_default"],
+            )
+
             template = "panel/panel_edit_user.html"
 
         elif page == "edit_user_apikeys":

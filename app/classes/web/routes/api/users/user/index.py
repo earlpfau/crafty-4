@@ -13,6 +13,54 @@ logger = logging.getLogger(__name__)
 
 
 class ApiUsersUserIndexHandler(BaseApiHandler):
+    def guard_temp_password_fields(
+        self,
+        data: dict,
+        auth_data: tuple,
+        user_id,
+        superuser: bool,
+        exec_user_crafty_permissions: list,
+    ) -> bool:
+        """Guards the temporary-password fields on a user PATCH.
+
+        Nobody may set ``require_password_change`` or ``password_expires`` on
+        themselves without superuser, and a user without USER_CONFIG simply
+        has them dropped from the request rather than being refused.
+
+        Args:
+            data (dict): The request body; offending fields are popped in place.
+            auth_data (tuple): Authenticated user information from the auth check.
+            user_id: The target user id.
+            superuser (bool): Whether the exec user is a superuser.
+            exec_user_crafty_permissions (list): Exec user's crafty permissions.
+
+        Returns:
+            bool: False if the request was refused (response already written).
+        """
+        user = auth_data[4]
+        for field in ("require_password_change", "password_expires"):
+            if field not in data:
+                continue
+            if str(user["user_id"]) == str(user_id) and not superuser:
+                self.finish_json(
+                    403,
+                    {
+                        "status": "error",
+                        "error": "INVALID_FIELD_MODIFY",
+                        "error_data": self.helper.translation.translate(
+                            "validators", "insufficientPerms", user["lang"]
+                        ),
+                    },
+                )
+                return False
+            if (
+                not superuser
+                and EnumPermissionsCrafty.USER_CONFIG
+                not in exec_user_crafty_permissions
+            ):
+                data.pop(field)
+        return True
+
     def get(self, user_id: str):
         auth_data = self.authenticate_user()
         if not auth_data:
@@ -231,6 +279,11 @@ class ApiUsersUserIndexHandler(BaseApiHandler):
             if not superuser:
                 # The user is not superuser so they can't change the superuser status
                 data.pop("superuser")
+
+        if not self.guard_temp_password_fields(
+            data, auth_data, user_id, superuser, exec_user_crafty_permissions
+        ):
+            return None
 
         if "permissions" in data:
             if str(user["user_id"]) == str(user_id) and not superuser:

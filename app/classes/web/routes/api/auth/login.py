@@ -1,6 +1,6 @@
 import logging
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from jsonschema import validate
 from jsonschema.exceptions import ValidationError
 from app.classes.models.users import Users
@@ -87,6 +87,86 @@ class ApiAuthLoginHandler(BaseApiHandler):
             if datetime.strptime(ts, "%d/%m/%Y %H:%M:%S") >= three_minutes_ago
         ]
         return recent_timestamps
+
+    @staticmethod
+    def _parse_password_expiry(value):
+        """Normalizes a ``password_expires`` column value.
+
+        It comes back as a string or a datetime depending on the driver, and
+        SQLite loses the timezone, so naive values are read as UTC.
+
+        Args:
+            value: The raw column value.
+
+        Returns:
+            Optional[datetime]: An aware datetime, or None when unset or
+            unparseable.
+        """
+        if not value:
+            return None
+        if isinstance(value, str):
+            try:
+                value = datetime.fromisoformat(value)
+            except (ValueError, TypeError):
+                return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value
+
+    def _temp_password_expired(self, user_data) -> bool:
+        """True if the user's temporary password is past its expiry."""
+        expires = self._parse_password_expiry(user_data.password_expires)
+        return expires is not None and expires < Helpers.get_utc_now()
+
+    def _reject_expired_temp_password(self, username: str, user_data):
+        """Logs the rejected attempt and writes the 401 response."""
+        auth_log.warning(
+            f"User {username} attempted login with expired temp password"
+            f" from {self.get_remote_ip()}"
+        )
+        self.controller.management.add_to_audit_log(
+            user_data.user_id,
+            "login rejected: temporary password expired",
+            None,
+            self.get_remote_ip(),
+        )
+        self.controller.log_attempt(self.get_remote_ip(), username)
+        return self.finish_json(
+            401,
+            {
+                "status": "error",
+                "error": "TEMP_PASSWORD_EXPIRED",
+                "error_data": self.helper.translation.translate(
+                    "login",
+                    "tempPasswordExpired",
+                    self.helper.get_setting("language"),
+                ),
+            },
+        )
+
+    def _login_response_data(self, user_data, token: str, valid_backup_code) -> dict:
+        """Builds the successful-login payload, noting a burned backup code
+        and a temporary password that still has to be changed."""
+        response_data = {
+            "token": token,
+            "user_id": str(user_data.user_id),
+            "page": "/panel/dashboard",
+        }
+        if valid_backup_code:
+            response_data["warning"] = self.helper.translation.translate(
+                "login",
+                "burnedBackupCode",
+                self.controller.users.get_user_lang_by_id(user_data.user_id),
+            )
+        if user_data.require_password_change:
+            response_data["require_password_change"] = True
+            self.controller.management.add_to_audit_log(
+                user_data.user_id,
+                "logged in with temporary password",
+                None,
+                self.get_remote_ip(),
+            )
+        return response_data
 
     def post(self):
         try:
@@ -269,6 +349,9 @@ class ApiAuthLoginHandler(BaseApiHandler):
             )
             logger.info(f"User: {user_data} Logged in from IP: {self.get_remote_ip()}")
 
+            if self._temp_password_expired(user_data):
+                return self._reject_expired_temp_password(username, user_data)
+
             # record this login
             query = Users.select().where(Users.username == username.lower()).get()
             query.last_ip = self.get_remote_ip()
@@ -284,37 +367,11 @@ class ApiAuthLoginHandler(BaseApiHandler):
             )
 
             self.set_current_user(user_data.user_id, token)
-            if valid_backup_code:
-                return self.finish_json(
-                    200,
-                    {
-                        "status": "ok",
-                        "data": {
-                            "token": token,
-                            "user_id": str(user_data.user_id),
-                            "page": "/panel/dashboard",
-                            "warning": self.helper.translation.translate(
-                                "login",
-                                "burnedBackupCode",
-                                self.controller.users.get_user_lang_by_id(
-                                    user_data.user_id
-                                ),
-                            ),
-                        },
-                    },
-                )
 
-            return self.finish_json(
-                200,
-                {
-                    "status": "ok",
-                    "data": {
-                        "token": token,
-                        "user_id": str(user_data.user_id),
-                        "page": "/panel/dashboard",
-                    },
-                },
+            response_data = self._login_response_data(
+                user_data, token, valid_backup_code
             )
+            return self.finish_json(200, {"status": "ok", "data": response_data})
 
         # log this failed login attempt
         self.controller.management.add_to_audit_log(

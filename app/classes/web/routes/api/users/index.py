@@ -1,7 +1,10 @@
 import logging
 import json
+from datetime import timedelta
+
 from jsonschema import validate
 from jsonschema.exceptions import ValidationError
+from app.classes.helpers.helpers import Helpers
 from app.classes.shared.translation import Translation
 from app.classes.models.crafty_permissions import EnumPermissionsCrafty
 from app.classes.models.roles import Roles, HelperRoles
@@ -12,6 +15,28 @@ logger = logging.getLogger(__name__)
 
 
 class ApiUsersIndexHandler(BaseApiHandler):
+    @staticmethod
+    def temp_password_fields(data: dict) -> dict:
+        """Temporary-password columns for a newly created user.
+
+        Args:
+            data (dict): The validated request body.
+
+        Returns:
+            dict: Empty unless the new user must change their password, in
+            which case the flag and, for a non -1 ``expires_hours``, the
+            expiry timestamp.
+        """
+        if not data.get("require_password_change", False):
+            return {}
+        fields = {"require_password_change": True}
+        expires_hours = data.get("expires_hours")
+        if expires_hours is not None and expires_hours != -1:
+            fields["password_expires"] = Helpers.get_utc_now() + timedelta(
+                hours=expires_hours
+            )
+        return fields
+
     def get(self):
         auth_data = self.authenticate_user()
         if not auth_data:
@@ -72,6 +97,12 @@ class ApiUsersIndexHandler(BaseApiHandler):
             "type": "object",
             "properties": {
                 **self.controller.users.user_jsonschema_props,
+                "expires_hours": {
+                    "type": "number",
+                    "oneOf": [{"const": -1}, {"minimum": 1}],
+                    "error": "typeInteger",
+                    "fill": True,
+                },
             },
             "required": ["username", "password"],
             "additionalProperties": False,
@@ -234,9 +265,11 @@ class ApiUsersIndexHandler(BaseApiHandler):
             new_superuser,
             theme,
         )
+        user_update_data = {"roles": roles, "lang": lang, "hints": hints}
+        user_update_data.update(self.temp_password_fields(data))
         self.controller.users.update_user(
             user_id,
-            {"roles": roles, "lang": lang, "hints": hints},
+            user_update_data,
             {
                 "permissions_mask": permissions_mask,
                 "server_quantity": server_quantity,
