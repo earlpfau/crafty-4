@@ -41,6 +41,53 @@ If you're feeling inclined and want to help us with our workload you can have a 
 > 🧑‍🎓 If you are using **VSCODE** you can follow this [handy dandy tiny guide](https://marcobelo.medium.com/setting-up-python-black-on-visual-studio-code-5318eba4cd00) on how to setup formatting on save.<br>
 This will allow you to write your code without having to think about ⬛**black**, and then when you press `ctrl+s` black will immediately format your code!
 
+6. Add or update tests for the code you changed. See [Write tests](#write-tests) below.
+
+
+### Write tests
+
+Tests help reviewers trust a change, and they keep it working after it merges. Every test you add becomes part of Crafty's suite, so write it for the module, not for the merge request.
+
+Run the suite from the repository root:
+
+```bash
+pip install pytest pytest-cov
+pytest
+pytest --cov=app --cov-report term-missing   # shows the lines no test reaches
+```
+
+CI runs the same suite on every merge request, and the `unit:py310:coverage` job reports coverage.
+
+#### Where tests go
+
+- Mirror the `app/` path under `tests/`. For example, `app/classes/models/users.py` is tested in `tests/classes/models/test_users.py`.
+- If a test file for that module already exists, add to it before you create a new one.
+- Name each test for the behavior it checks, such as `test_api_key_cannot_create_a_key`. Do not name it for an issue or merge request number.
+
+#### Use real objects, not mocks
+
+We want tests that exercise real code. A mock can pass while the real code is broken. Use the shared fixtures in `tests/conftest.py`:
+
+| Fixture | What it gives you |
+|---|---|
+| `crafty_helper` | A real `Helpers` whose config lives in a temporary directory |
+| `crafty_db` | A fresh copy of the fully migrated database, bound to every model |
+| `crafty_controller` | The real `Controller`, built on that database |
+| `make_user` / `superuser` | Real user rows, with tokens that authenticate |
+| `make_server` | A real server row with its own empty directory. No process starts. |
+| `api` | The real API routes on a local port. `api.request(...)` sends real HTTP requests with a real token. |
+
+`tests/classes/web/api/test_user_api_keys.py` shows them in use.
+
+If several tests need the same setup, add a fixture to `tests/conftest.py` so the next contributor can use it too.
+
+Use a mock or `monkeypatch` only for something that cannot run in CI, such as a game server process, an outside network service, or an OS feature. Replace only that one boundary, and add a comment that names it. Do not mock the code you are testing.
+
+#### Keep tests independent
+
+- Use `tmp_path` for files. Do not read or write `app/config`.
+- Make each test pass on its own and in any order.
+- Test the failure path as well as the success path. A permission check needs a test that it refuses.
 
 ### Commit your update
 
