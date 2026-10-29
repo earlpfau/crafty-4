@@ -46,14 +46,14 @@ This will allow you to write your code without having to think about ⬛**black*
 
 ### Testing
 
-All code changes should include new or updated tests where applicable. Tests help prevent regressions and ensure changes continue working as expected.
+All code changes should include new or updated tests where applicable. Tests help prevent regressions and ensure Crafty continues working as expected.
 
 #### Running tests
 
 Run tests from the repository root:
 
 ```bash
-pip install pytest pytest-cov
+pip3 install pytest pytest-cov
 pytest
 ```
 
