@@ -82,7 +82,7 @@
                                                     {% for apikey in data['api_keys'] %}
                                                     <tr>
                                                         <!--<td>{-{ apikey.token_id }-}</td>-->
-                                                        <td>{{ apikey.name }}</td>
+                                                        <td class="api-key-name">{{ apikey.name }}</td>
                                                         <td>{{ apikey.created.strftime('%d/%m/%Y %H:%M:%S') }}</td>
                                                         <td>
                                                             {% if apikey.full_access %}
@@ -218,7 +218,18 @@
         return r ? r[1] : undefined;
     }
     const userId = new URLSearchParams(document.location.search).get('id')
+    const NAME_EXISTS = "{{ translate('apiKeys', 'nameExists', data['lang']) }}";
     $(document).ready(function () {
+        // Block names this user already has, so the server never has to reject one.
+        const nameInput = document.getElementById("name");
+        const existingKeyNames = new Set(
+            $(".api-key-name").map(function () { return this.textContent; }).get()
+        );
+        $(nameInput).on("input", function () {
+            nameInput.setCustomValidity(
+                existingKeyNames.has(nameInput.value) ? NAME_EXISTS : ""
+            );
+        });
         $("#user_api_form").on("submit", async function (e) {
             e.preventDefault();
             const token = getCookie("_xsrf")
