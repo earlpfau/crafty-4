@@ -249,7 +249,7 @@ class ApiServersServerIndexHandler(BaseApiHandler):
         status_dict = {
             "update_available": srv_instance.update_manager.update_available,
             "updating": srv_instance.updating,
-            "backing_up": srv_instance.is_backingup,
+            "backing_up": srv_instance.is_backing_up,
             "last_backup": srv_instance.last_backup_failed,
         }
         server["status"] = status_dict

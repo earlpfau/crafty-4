@@ -749,7 +749,7 @@ class PanelHandler(BaseHandler):
                 page_data["backing_up"] = (
                     self.controller.servers.get_server_instance_by_id(
                         server_id
-                    ).is_backingup
+                    ).is_backing_up
                 )
                 # makes it so relative path is the only thing shown
 
@@ -1452,7 +1452,7 @@ class PanelHandler(BaseHandler):
             exclusions = []
             page_data["backing_up"] = self.controller.servers.get_server_instance_by_id(
                 server_id
-            ).is_backingup
+            ).is_backing_up
             self.controller.servers.refresh_server_settings(server_id)
             try:
                 page_data["backup_list"] = server.backup_mgr.list_backups(

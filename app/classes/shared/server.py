@@ -311,7 +311,7 @@ class ServerInstance:
         self.server_scheduler.start()
         self.dir_scheduler.start()
         self.start_dir_calc_task()
-        self.is_backingup = False
+        self.is_backing_up = False
         # Reset crash and update at initialization
         self.stats_helper.server_crash_reset()
         self.stats_helper.set_update(False)
@@ -1000,7 +1000,7 @@ class ServerInstance:
         )
 
     def restart_threaded_server(self, user_id):
-        if self.is_backingup:
+        if self.is_backing_up:
             logger.info(
                 "Restart command detected. Supressing - server has"
                 " backup shutdown enabled and server is currently backing up."
@@ -1290,7 +1290,7 @@ class ServerInstance:
                     "backup_error": reason,
                 }
 
-        self.is_backingup = True
+        self.is_backing_up = True
 
         if conf["before"]:
             logger.debug(
@@ -1303,7 +1303,7 @@ class ServerInstance:
         if conf["after"]:
             self.send_command(conf["after"])
 
-        self.is_backingup = False
+        self.is_backing_up = False
 
         if conf["shutdown"] and self.was_running:
             logger.info(
