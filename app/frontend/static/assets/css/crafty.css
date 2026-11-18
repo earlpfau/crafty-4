@@ -540,7 +540,12 @@ ul>li.list-group-item i {
 /* CSS for Contribute Displays */
 /**************************************************************/
 
-/* Same width and aspect ratio as the Ko-fi image (1392x218) beside it. */
+.patreon-container {
+    container-type: inline-size;
+}
+
+/* Same width and aspect ratio as the Ko-fi image (1392x218) beside it.
+   The text scales with the width, as the text in the image does. */
 .btn-patreon {
     display: flex;
     align-items: center;
@@ -548,10 +553,10 @@ ul>li.list-group-item i {
     gap: 0.5em;
     width: 100%;
     aspect-ratio: 1392 / 218;
-    padding: 0 1rem;
-    font-size: 1.25rem;
+    padding: 0 1em;
+    font-size: 7cqi;
     font-weight: 600;
-    border-radius: 0.375rem;
+    border-radius: 0.3em;
     background-color: #d32f3a;
     border-color: #d32f3a;
     color: #fff;
