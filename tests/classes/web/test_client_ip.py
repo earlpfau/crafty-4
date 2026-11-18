@@ -1,7 +1,11 @@
 import pytest
 from tornado.httputil import HTTPHeaders
 
-from app.classes.web.client_ip import parse_trusted_proxies, resolve_client_ip
+from app.classes.web.client_ip import (
+    parse_trusted_proxies,
+    resolve_client_ip,
+    trusts_all_proxies,
+)
 
 PROXY = "172.17.0.1"
 CLIENT = "198.51.100.20"
@@ -60,17 +64,39 @@ def test_invalid_forwarded_entry_is_reported_as_unknown():
     assert resolved == "0.0.0.0"
 
 
-def test_empty_trusted_list_keeps_accepting_headers_from_any_client():
-    resolved = resolve_client_ip(
-        CLIENT, headers(X_Forwarded_For=f"{SPOOFED}, {PROXY}"), []
-    )
-    assert resolved == SPOOFED
+def test_wildcard_accepts_headers_from_any_client():
+    forwarded = headers(X_Forwarded_For=f"{SPOOFED}, {PROXY}")
+    assert resolve_client_ip(CLIENT, forwarded, ["*"]) == SPOOFED
+    assert resolve_client_ip(CLIENT, headers(X_Real_IP=SPOOFED), [" * "]) == SPOOFED
 
 
-def test_blank_trusted_entry_is_treated_as_empty_list():
-    # The config page saves an empty field as [""]
-    resolved = resolve_client_ip(CLIENT, headers(X_Forwarded_For=SPOOFED), [""])
-    assert resolved == SPOOFED
+def test_wildcard_wins_over_listed_proxies():
+    forwarded = headers(X_Forwarded_For=SPOOFED)
+    assert resolve_client_ip(CLIENT, forwarded, [PROXY, "*"]) == SPOOFED
+
+
+def test_wildcard_without_headers_returns_socket_address():
+    assert resolve_client_ip(CLIENT, headers(), ["*"]) == CLIENT
+
+
+@pytest.mark.parametrize("trusted", [[], [""], ["  "], ["proxy.local"]])
+def test_empty_or_invalid_trusted_list_ignores_headers(trusted):
+    forwarded = headers(X_Forwarded_For=SPOOFED, X_Real_IP=SPOOFED)
+    assert resolve_client_ip(CLIENT, forwarded, trusted) == CLIENT
+
+
+@pytest.mark.parametrize(
+    "entries, expected",
+    [
+        (["*"], True),
+        ([" * "], True),
+        ([PROXY, "*"], True),
+        ([], False),
+        ([PROXY], False),
+    ],
+)
+def test_trusts_all_proxies(entries, expected):
+    assert trusts_all_proxies(entries) is expected
 
 
 def test_ipv4_mapped_socket_address_matches_ipv4_proxy():
@@ -88,6 +114,7 @@ def test_ipv4_mapped_socket_address_matches_ipv4_proxy():
         (["172.16.0.0/12"], ["172.16.0.0/12"]),
         (["10.0.0.1/8"], ["10.0.0.0/8"]),
         (["proxy.local", "10.0.0.1"], ["10.0.0.1/32"]),
+        (["*", "10.0.0.1"], ["10.0.0.1/32"]),
     ],
 )
 def test_trusted_proxy_entries_are_cleaned(entries, expected):

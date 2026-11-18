@@ -73,13 +73,15 @@ def get_model(method):
 
 # noinspection PyProtectedMember
 class Migrator(object):
-    def __init__(self, database: t.Union[peewee.Database, peewee.Proxy]):
+    def __init__(self, database: t.Union[peewee.Database, peewee.Proxy], helper=None):
         """
         Initializes the migrator
         """
         if isinstance(database, peewee.Proxy):
             database = database.obj
         self.database: SqliteDatabase = database
+        # For migrations that change files under the config directory
+        self.helper = helper
         self.table_dict: t.Dict[str, peewee.Model] = {}
         self.operations: t.List[t.Union[Operation, t.Callable]] = []
         self.migrator = SqliteMigrator(database)
@@ -371,7 +373,7 @@ class MigrationManager(object):
         """
         Create migrator
         """
-        migrator = Migrator(self.database)
+        migrator = Migrator(self.database, self.helper)
         # Running false migrations to retrives the schemes of
         # the precedents created tables in the table_dict element
         # It's useful to run the new migrations

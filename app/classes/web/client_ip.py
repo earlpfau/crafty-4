@@ -7,16 +7,18 @@ import typing as t
 logger = logging.getLogger(__name__)
 
 UNKNOWN_IP = "0.0.0.0"
+TRUST_ALL_PROXIES = "*"
 
 IPNetwork = t.Union[ipaddress.IPv4Network, ipaddress.IPv6Network]
 IPAddress = t.Union[ipaddress.IPv4Address, ipaddress.IPv6Address]
 
 
 def parse_trusted_proxies(entries: t.Iterable[t.Any]) -> t.List[IPNetwork]:
-    """Parse configured trusted proxy addresses and networks.
+    """Convert proxy addresses and ranges to IP networks.
 
-    Whitespace and blank entries are ignored. Invalid entries, including
-    hostnames, are logged and skipped. CIDR entries may contain host bits.
+    Entries are stripped of whitespace. Blank entries and "*" are skipped.
+    IP addresses and CIDR ranges are accepted, including ranges with host
+    bits set. Invalid entries, including hostnames, are logged and skipped.
 
     Args:
         entries: Trusted proxy configuration entries.
@@ -27,13 +29,25 @@ def parse_trusted_proxies(entries: t.Iterable[t.Any]) -> t.List[IPNetwork]:
     networks = []
     for entry in entries or []:
         text = str(entry).strip()
-        if not text:
+        if not text or text == TRUST_ALL_PROXIES:
             continue
         try:
             networks.append(ipaddress.ip_network(text, strict=False))
         except ValueError:
             logger.warning(f"Ignoring invalid trusted proxy entry: {text!r}")
     return networks
+
+
+def trusts_all_proxies(entries: t.Iterable[t.Any]) -> bool:
+    """Check whether the entries include the wildcard.
+
+    Args:
+        entries: Trusted proxy configuration entries.
+
+    Returns:
+        bool: True if an entry equals "*" after whitespace is stripped.
+    """
+    return any(str(entry).strip() == TRUST_ALL_PROXIES for entry in entries or [])
 
 
 def _parse_ip(value: t.Optional[str]) -> t.Optional[IPAddress]:
@@ -82,12 +96,15 @@ def resolve_client_ip(
 ) -> str:
     """Resolve the client IP from the socket address and proxy headers.
 
-    With no parsed trusted networks, X-Real-IP takes precedence over the
-    leftmost X-Forwarded-For entry. With trusted networks, headers are used
-    only for a trusted socket address. X-Forwarded-For then takes precedence
-    and is scanned from the right for the first untrusted hop; if all hops
-    are trusted, the leftmost is used. X-Real-IP is the fallback header.
-    Without an applicable header, the socket address is used.
+    A "*" entry accepts headers from every client, using X-Real-IP first,
+    then the leftmost X-Forwarded-For entry. Any client can spoof its IP in
+    this mode. With no valid entries, headers are ignored.
+
+    Otherwise, headers are accepted only from a listed socket address.
+    X-Forwarded-For is read from right to left to find the first unlisted
+    address, or the leftmost address if all are listed. X-Real-IP is used
+    when X-Forwarded-For is absent. The socket address is used when no
+    applicable header is present.
 
     Args:
         socket_ip: Socket peer address, or None.
@@ -102,16 +119,15 @@ def resolve_client_ip(
     if socket_address is None:
         return UNKNOWN_IP
 
-    networks = parse_trusted_proxies(trusted_proxies)
-    if not networks:
-        # No trusted proxies configured: accept headers from every client, for
-        # backward compatibility.
+    if trusts_all_proxies(trusted_proxies):
+        # "*" accepts headers from every client, as Crafty always did before
         header_ip = _legacy_header_ip(headers)
         if header_ip is None:
             return str(socket_address)
         return _ip_or_unknown(_parse_ip(header_ip))
 
-    if not _is_trusted_proxy(socket_address, networks):
+    networks = parse_trusted_proxies(trusted_proxies)
+    if not networks or not _is_trusted_proxy(socket_address, networks):
         return str(socket_address)
 
     forwarded = headers.get("X-Forwarded-For")
