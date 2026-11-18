@@ -295,7 +295,7 @@ class TasksManager:
             start_date=datetime.datetime.now(),
         )
         self.scheduler.add_job(
-            self.controller.write_auth_tracker,
+            self.controller.auth_tracker.save_to_file,
             "interval",
             minutes=5,
             id="auth_tracker_write",

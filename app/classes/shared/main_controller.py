@@ -33,6 +33,7 @@ from app.classes.controllers.servers_controller import ServersController
 from app.classes.controllers.totp_controller import TOTPController
 from app.classes.controllers.passkey_controller import PasskeyController
 from app.classes.shared.authentication import Authentication
+from app.classes.shared.auth_tracker import AuthTracker
 from app.classes.shared.console import Console
 from app.classes.helpers.brand_helpers import resolve_brand_paths
 from app.classes.helpers.helpers import Helpers, TERMINAL_ANSI_ARGS
@@ -101,15 +102,10 @@ class Controller:
         self.cached_login = self.management.get_login_image()
         self.cached_brand = resolve_brand_paths(self.management.get_brand_settings())
         self.support_scheduler.start()
-        try:
-            with open(
-                os.path.join(os.path.curdir, "logs", "auth_tracker.log"),
-                "r",
-                encoding="utf-8",
-            ) as f:
-                self.auth_tracker = json.load(f)
-        except (FileNotFoundError, json.JSONDecodeError):
-            self.auth_tracker = {}
+        self.auth_tracker = AuthTracker(
+            os.path.join(os.path.curdir, "logs", "auth_tracker.log")
+        )
+        self.auth_tracker.load_from_file()
 
     def refresh_brand_cache(self):
         """Recompute the cached logo paths from the current brand settings.
@@ -118,61 +114,6 @@ class Controller:
         subsequently rendered page reflects the change without a restart.
         """
         self.cached_brand = resolve_brand_paths(self.management.get_brand_settings())
-
-    def log_attempt(self, remote_ip, username):
-        remote = self.auth_tracker.get(str(remote_ip), None)
-        if not remote:
-            self.auth_tracker[str(remote_ip)] = {
-                "login": {
-                    "names": [username],
-                    "attempts": 1,
-                    "times": [datetime.now().strftime("%d/%m/%Y %H:%M:%S")],
-                }
-            }
-            return
-        if remote.get("login", None):
-            remote["login"]["names"].append(username)
-            remote["login"]["attempts"] += 1
-            remote["login"]["times"].append(
-                datetime.now().strftime("%d/%m/%Y %H:%M:%S")
-            )
-            self.auth_tracker[str(remote_ip)] = remote
-        else:
-            self.auth_tracker[str(remote_ip)]["login"] = {
-                "names": [username],
-                "attempts": 1,
-                "times": [datetime.now().strftime("%d/%m/%Y %H:%M:%S")],
-            }
-
-    def log_antilockout(self, remote_ip):
-        remote = self.auth_tracker.get(str(remote_ip), None)
-        if not remote:
-            self.auth_tracker[str(remote_ip)] = {
-                "anti-lockout": {
-                    "attempts": 1,
-                    "times": [datetime.now().strftime("%d/%m/%Y %H:%M:%S")],
-                }
-            }
-            return
-        if remote.get("anti-lockout", None):
-            remote["anti-lockout"]["attempts"] += 1
-            remote["anti-lockout"]["times"].append(
-                datetime.now().strftime("%d/%m/%Y %H:%M:%S")
-            )
-            self.auth_tracker[str(remote_ip)] = remote
-        else:
-            self.auth_tracker[str(remote_ip)]["anti-lockout"] = {
-                "attempts": 1,
-                "times": [datetime.now().strftime("%d/%m/%Y %H:%M:%S")],
-            }
-
-    def write_auth_tracker(self):
-        with open(
-            os.path.join(os.path.curdir, "logs", "auth_tracker.log"),
-            "w",
-            encoding="utf-8",
-        ) as f:
-            json.dump(self.auth_tracker, f, indent=4)
 
     @staticmethod
     def check_system_user():
