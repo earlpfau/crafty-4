@@ -40,13 +40,11 @@ login_schema = {
 
 class ApiAuthLoginHandler(BaseApiHandler):
     def is_cooldown(
-        self,
+        self, remote_ip
     ):  # ToDo create type hint on return when we force py3.10 or higher
         # Check for active cooldown
         current_time = datetime.now()  # Get current time
-        cooldown_until = self.controller.auth_tracker.get(
-            self.request.remote_ip, {}
-        ).get(
+        cooldown_until = self.controller.auth_tracker.get(remote_ip, {}).get(
             "cooldown_until", None
         )  # Check auth_tracker for active cooldown
         if cooldown_until and cooldown_until > current_time:  # Check if there is a
@@ -57,22 +55,24 @@ class ApiAuthLoginHandler(BaseApiHandler):
         # remaining time for login message
         return False  # If there is no cooldown we just return false
 
-    def is_max_failures(self) -> bool:
-        if len(self.get_recent_attempts()) >= self.helper.get_setting(
+    def is_max_failures(self, remote_ip) -> bool:
+        if len(self.get_recent_attempts(remote_ip)) >= self.helper.get_setting(
             "max_login_attempts", 3
         ):  # Check if recent attempts is more than
             # user defined max
-            if not self.is_cooldown():  # If we're not on cooldown we're going to
+            if not self.is_cooldown(
+                remote_ip
+            ):  # If we're not on cooldown we're going to
                 # activate it
-                self.controller.auth_tracker[self.request.remote_ip][
+                self.controller.auth_tracker[remote_ip][
                     "cooldown_until"
                 ] = datetime.now() + timedelta(0, 300)
             return True
         return False
 
-    def get_recent_attempts(self) -> list:
+    def get_recent_attempts(self, remote_ip) -> list:
         timestamps = (
-            self.controller.auth_tracker.get(self.request.remote_ip, {})
+            self.controller.auth_tracker.get(remote_ip, {})
             .get("login", {})
             .get("times", [])
         )  # Get timestamps for this IP
@@ -89,23 +89,18 @@ class ApiAuthLoginHandler(BaseApiHandler):
         return recent_timestamps
 
     def post(self):
+        remote_ip = self.get_remote_ip()
         try:
             data = json.loads(self.request.body)  # Get request payload
         except json.decoder.JSONDecodeError as e:
-            logger.error(
-                "Invalid JSON schema for API"
-                f" login attempt from {self.get_remote_ip()}"
-            )
+            logger.error(f"Invalid JSON schema for API login attempt from {remote_ip}")
             return self.finish_json(
                 400, {"status": "error", "error": "INVALID_JSON", "error_data": str(e)}
             )
         try:
             validate(data, login_schema)
         except ValidationError as why:
-            logger.error(
-                "Invalid JSON schema for API"
-                f" login attempt from {self.get_remote_ip()}"
-            )
+            logger.error(f"Invalid JSON schema for API login attempt from {remote_ip}")
             offending_key = ""
             if why.schema.get("fill", None):
                 offending_key = why.path[0] if why.path else None
@@ -127,8 +122,10 @@ class ApiAuthLoginHandler(BaseApiHandler):
         # prevent an attacker from having easy access to password/user requirements
         # Sure, they could just check our open source code ¬_¬
 
-        self.is_max_failures()  # check if user has reached max failures in 3 minutes
-        cooldown = self.is_cooldown()  # Check if we have a cooldown active
+        self.is_max_failures(
+            remote_ip
+        )  # check if user has reached max failures in 3 minutes
+        cooldown = self.is_cooldown(remote_ip)  # Check if we have a cooldown active
         global_lang = self.helper.get_setting("language")
         if cooldown:
             err = self.helper.translation.translate("login", "cooldown", global_lang)
@@ -151,11 +148,11 @@ class ApiAuthLoginHandler(BaseApiHandler):
         user_data = Users.get_or_none(Users.username == username)
 
         if user_data is None:
-            self.controller.log_attempt(self.get_remote_ip(), username)
+            self.controller.log_attempt(remote_ip, username)
             auth_log.error(
                 f"User attempted to log into {username}."
                 " Authentication failed from remote IP"
-                f" {self.get_remote_ip()}. User not found"
+                f" {remote_ip}. User not found"
             )
             return self.finish_json(
                 401,
@@ -172,7 +169,7 @@ class ApiAuthLoginHandler(BaseApiHandler):
             auth_log.error(
                 f"User attempted to log into {username}."
                 " Authentication failed from remote"
-                f" IP {self.get_remote_ip()} account disabled"
+                f" IP {remote_ip} account disabled"
             )
             self.finish_json(
                 403,
@@ -191,7 +188,7 @@ class ApiAuthLoginHandler(BaseApiHandler):
             auth_log.error(
                 f"Password login attempted for {username} but password auth is"
                 " disabled."
-                f" Remote IP: {self.get_remote_ip()}"
+                f" Remote IP: {remote_ip}"
             )
             self.finish_json(
                 403,
@@ -265,19 +262,19 @@ class ApiAuthLoginHandler(BaseApiHandler):
             auth_log.info(
                 f"{username} successfully"
                 " authenticated and logged"
-                f" into panel from remote IP {self.get_remote_ip()}"
+                f" into panel from remote IP {remote_ip}"
             )
-            logger.info(f"User: {user_data} Logged in from IP: {self.get_remote_ip()}")
+            logger.info(f"User: {user_data} Logged in from IP: {remote_ip}")
 
             # record this login
             query = Users.select().where(Users.username == username.lower()).get()
-            query.last_ip = self.get_remote_ip()
+            query.last_ip = remote_ip
             query.last_login = Helpers.get_time_as_string()
             query.save()
 
             # log this login
             self.controller.management.add_to_audit_log(
-                user_data.user_id, "logged in via the API", None, self.get_remote_ip()
+                user_data.user_id, "logged in via the API", None, remote_ip
             )
             token = self.controller.authentication.generate(
                 user_data.user_id, {"mfa": totp_login_result}
@@ -318,9 +315,9 @@ class ApiAuthLoginHandler(BaseApiHandler):
 
         # log this failed login attempt
         self.controller.management.add_to_audit_log(
-            user_data.user_id, "Tried to log in", None, self.get_remote_ip()
+            user_data.user_id, "Tried to log in", None, remote_ip
         )
-        self.controller.log_attempt(self.get_remote_ip(), username)
+        self.controller.log_attempt(remote_ip, username)
         # Setup error message for failed login
         error_msg = self.helper.translation.translate(
             "login", "incorrect", self.helper.get_setting("language")
