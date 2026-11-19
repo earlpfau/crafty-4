@@ -906,6 +906,15 @@ new_server_schema = {
 }
 
 
+def _requests_start_command(data: dict) -> bool:
+    # Same lookup as create_api_server, which reads "command" from here.
+    root_create_data = data.get(f"{data['create_type']}_create_data", {})
+    create_data = root_create_data.get(
+        f"{root_create_data.get('create_type')}_create_data", {}
+    )
+    return "command" in create_data
+
+
 class ApiServersIndexHandler(BaseApiHandler):
     def get(self):
         auth_data = self.authenticate_user()
@@ -965,6 +974,18 @@ class ApiServersIndexHandler(BaseApiHandler):
                     "status": "error",
                     "error": "INVALID_JSON_SCHEMA",
                     "error_data": f"{str(err)}",
+                },
+            )
+        # Only superusers may set the start command, the same as PATCH.
+        if not self.is_superuser(auth_data) and _requests_start_command(data):
+            return self.finish_json(
+                403,
+                {
+                    "status": "error",
+                    "error": "NOT_AUTHORIZED",
+                    "error_data": self.helper.translation.translate(
+                        "validators", "insufficientPerms", auth_data[4]["lang"]
+                    ),
                 },
             )
         # Check to make sure port is allowable
