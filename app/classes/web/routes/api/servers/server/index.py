@@ -328,7 +328,7 @@ class ApiServersServerIndexHandler(BaseApiHandler):
 
         server_obj = self.controller.servers.get_server_obj(server_id)
         if "executable" in data and not (
-            Helpers.is_plain_server_file(data["executable"])
+            Helpers.is_plain_server_file(data["executable"], allow_absolute=True)
             and Helpers.is_path_within(server_obj.path, data["executable"])
         ):
             return self.finish_json(

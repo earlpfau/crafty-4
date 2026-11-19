@@ -912,7 +912,7 @@
         "roleServerPerms": "Server permissions must be an 8-bit string",
         "serverCreateName": "Server name must be a string with a minimum length of 2 and must not include: \\ / or # ",
         "serverExeCommand": "Server execution command must be a string with a minimum length of 1.",
-        "serverFilePath": "must be a relative path inside the server directory, with no spaces or quote characters (\" ' `).",
+        "serverFilePath": "must be a path inside the server directory, with no whitespace or quote characters (\" ' `).",
         "serverLogPath": "Server log path must be a string with a minimum length of 1",
         "sessionOnly": "Permission Error: API keys cannot manage API keys. Sign in to the panel, or use a session token from /api/v2/auth/login.",
         "sessionOnlyCredentials": "Permission Error: API keys cannot change the password, password sign-in setting, MFA, or passkeys of their own account. Sign in to the panel, or use a session token from /api/v2/auth/login.",

@@ -1074,30 +1074,38 @@ class Helpers:
         return True
 
     @staticmethod
-    def is_plain_server_file(value: str) -> bool:
+    def is_plain_server_file(value: str, allow_absolute: bool = False) -> bool:
         """Return True if value is a valid server file name.
 
-        Creation commands can include the name without quotes, so whitespace and
-        quote characters can affect command parsing. Paths must stay inside the
-        server directory. This text check does not follow symlinks; use
-        ``is_path_within`` when the server directory exists.
+        This is a text check and does not follow symlinks. Server creation
+        (POST /api/v2/servers) uses the default ``allow_absolute=False``, because
+        the value is pasted unquoted into the start command and the server
+        directory does not exist yet. PATCH /api/v2/servers/<id> passes
+        ``allow_absolute=True`` and then calls ``is_path_within`` on the real
+        server directory, so an absolute path is accepted only if it resolves
+        inside that directory.
 
         Args:
             value (str): Server file name stored as ``executable`` or supplied
-                as ``executable`` or ``jarfile`` during server creation.
+                as ``executable`` or ``jarfile``.
+            allow_absolute (bool): If True, absolute POSIX or Windows paths and
+                Windows drives are allowed. Defaults to False.
 
         Returns:
-            bool: ``False`` for whitespace, characters in ``allowed_quotes``,
-            absolute POSIX or Windows paths, Windows drives (including drive-relative
-            paths), or a ``..`` path part separated by either slash. Otherwise,
-            ``True``.
+            bool: ``False`` for whitespace, characters in ``allowed_quotes``, or
+            a ``..`` path part separated by either slash. When ``allow_absolute``
+            is False, also ``False`` for absolute POSIX or Windows paths and any
+            Windows drive, including drive-relative paths such as ``C:x.exe``.
+            Otherwise, ``True``.
         """
-        return not (
-            any(c.isspace() or c in Helpers.allowed_quotes for c in value)
-            or pathlib.PurePosixPath(value).is_absolute()
+        if any(c.isspace() or c in Helpers.allowed_quotes for c in value):
+            return False
+        if ".." in pathlib.PureWindowsPath(value).parts:
+            return False
+        return allow_absolute or not (
+            pathlib.PurePosixPath(value).is_absolute()
             or pathlib.PureWindowsPath(value).is_absolute()
             or pathlib.PureWindowsPath(value).drive
-            or ".." in pathlib.PureWindowsPath(value).parts
         )
 
     @staticmethod
