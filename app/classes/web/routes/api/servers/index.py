@@ -1,8 +1,8 @@
 import logging
-from pathlib import PurePosixPath, PureWindowsPath
 
 from jsonschema import ValidationError, validate
 import orjson
+from app.classes.helpers.helpers import Helpers
 from app.classes.models.crafty_permissions import EnumPermissionsCrafty
 from app.classes.web.base_api_handler import BaseApiHandler
 
@@ -921,7 +921,6 @@ def _requests_start_command(data: dict) -> bool:
 
 # Request fields that create_api_server puts into the start command.
 _SERVER_FILE_FIELDS = ("executable", "jarfile")
-_UNSAFE_SERVER_FILE_CHARS = frozenset("\"'`")
 
 
 def _bad_server_file_field(data: dict) -> str | None:
@@ -948,13 +947,7 @@ def _bad_server_file_field(data: dict) -> str | None:
         value = create_data.get(field)
         if value is None:
             continue
-        if (
-            any(c.isspace() or c in _UNSAFE_SERVER_FILE_CHARS for c in value)
-            or PurePosixPath(value).is_absolute()
-            or PureWindowsPath(value).is_absolute()
-            or PureWindowsPath(value).drive
-            or ".." in PureWindowsPath(value).parts
-        ):
+        if not Helpers.is_plain_server_file(value):
             return field
     return None
 

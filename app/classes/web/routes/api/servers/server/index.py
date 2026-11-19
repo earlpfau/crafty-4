@@ -3,6 +3,7 @@ import json
 from jsonschema import validate
 from jsonschema.exceptions import ValidationError
 from playhouse.shortcuts import model_to_dict
+from app.classes.helpers.helpers import Helpers
 from app.classes.models.server_permissions import EnumPermissionsServer
 from app.classes.remote_stats.ping import PING_MODES
 from app.classes.web.base_api_handler import BaseApiHandler
@@ -326,6 +327,21 @@ class ApiServersServerIndexHandler(BaseApiHandler):
             )
 
         server_obj = self.controller.servers.get_server_obj(server_id)
+        if "executable" in data and not (
+            Helpers.is_plain_server_file(data["executable"])
+            and Helpers.is_path_within(server_obj.path, data["executable"])
+        ):
+            return self.finish_json(
+                400,
+                {
+                    "status": "error",
+                    "error": "INVALID_JSON_SCHEMA",
+                    "error_data": "executable "
+                    + self.helper.translation.translate(
+                        "validators", "serverFilePath", auth_data[4]["lang"]
+                    ),
+                },
+            )
         java_flag = False
         for key in data:
             # If we don't validate the input there could be security issues

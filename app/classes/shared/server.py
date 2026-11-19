@@ -1541,6 +1541,19 @@ class ServerInstance:
         downloaded = False
         was_started = False
         failure_key = None
+        server_dir = Helpers.get_os_understandable_path(self.settings["path"])
+        current_executable = Path(server_dir, self.settings["executable"])
+        server_type = HelperServers.get_server_type_by_id(self.server_id)
+        if server_type == "minecraft-java" and not Helpers.is_path_within(
+            server_dir, current_executable
+        ):
+            # Rows saved before the API checked this may hold any path.
+            logger.error(
+                f"Not updating {self.name}: executable {current_executable} "
+                "is outside the server directory"
+            )
+            self._after_update(False, False)
+            return
         # checks if server is running. Calls shutdown if it is running.
         if self.check_running():
             was_started = True
@@ -1552,11 +1565,6 @@ class ServerInstance:
         pre_success = self._pre_update_checks(was_started)
         if not pre_success:
             return
-        current_executable = Path(
-            Helpers.get_os_understandable_path(self.settings["path"]),
-            self.settings["executable"],
-        )
-        server_type = HelperServers.get_server_type_by_id(self.server_id)
         # lets download the files
         match server_type:
             case "minecraft-java":

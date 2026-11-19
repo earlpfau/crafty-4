@@ -91,7 +91,13 @@ class ImportHelpers:
         if (
             not self.helper.is_os_windows() and full_exe_path
         ):  # we only expect full jar path for bedrock
-            if Helpers.check_file_exists(full_exe_path):
+            if not Helpers.is_path_within(new_server_dir, full_exe_path):
+                # A symlink from the archive could point outside the server.
+                logger.error(
+                    f"Not marking {full_exe_path} executable: "
+                    "it resolves outside the server directory"
+                )
+            elif Helpers.check_file_exists(full_exe_path):
                 os.chmod(full_exe_path, 0o2760)  # apply execute permissions
 
         self.file_helper.del_file(archive_path)

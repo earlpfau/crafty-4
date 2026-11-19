@@ -1074,6 +1074,33 @@ class Helpers:
         return True
 
     @staticmethod
+    def is_plain_server_file(value: str) -> bool:
+        """Return True if value is a valid server file name.
+
+        Creation commands can include the name without quotes, so whitespace and
+        quote characters can affect command parsing. Paths must stay inside the
+        server directory. This text check does not follow symlinks; use
+        ``is_path_within`` when the server directory exists.
+
+        Args:
+            value (str): Server file name stored as ``executable`` or supplied
+                as ``executable`` or ``jarfile`` during server creation.
+
+        Returns:
+            bool: ``False`` for whitespace, characters in ``allowed_quotes``,
+            absolute POSIX or Windows paths, Windows drives (including drive-relative
+            paths), or a ``..`` path part separated by either slash. Otherwise,
+            ``True``.
+        """
+        return not (
+            any(c.isspace() or c in Helpers.allowed_quotes for c in value)
+            or pathlib.PurePosixPath(value).is_absolute()
+            or pathlib.PureWindowsPath(value).is_absolute()
+            or pathlib.PureWindowsPath(value).drive
+            or ".." in pathlib.PureWindowsPath(value).parts
+        )
+
+    @staticmethod
     def resolve_log_path(log_path):
         """Resolve a server log path that may be a glob pattern to a concrete file.
 
