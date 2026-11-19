@@ -1,4 +1,5 @@
 import logging
+from pathlib import PurePosixPath, PureWindowsPath
 
 from jsonschema import ValidationError, validate
 import orjson
@@ -906,13 +907,56 @@ new_server_schema = {
 }
 
 
-def _requests_start_command(data: dict) -> bool:
-    # Same lookup as create_api_server, which reads "command" from here.
+def _inner_create_data(data: dict) -> dict:
+    # Same lookup as create_api_server.
     root_create_data = data.get(f"{data['create_type']}_create_data", {})
-    create_data = root_create_data.get(
+    return root_create_data.get(
         f"{root_create_data.get('create_type')}_create_data", {}
     )
-    return "command" in create_data
+
+
+def _requests_start_command(data: dict) -> bool:
+    return "command" in _inner_create_data(data)
+
+
+# Request fields that create_api_server puts into the start command.
+_SERVER_FILE_FIELDS = ("executable", "jarfile")
+_UNSAFE_SERVER_FILE_CHARS = frozenset("\"'`")
+
+
+def _bad_server_file_field(data: dict) -> str | None:
+    """Find the first server file field in a create request that is unsafe.
+
+    Checks `executable` (Bedrock and Hytale import) and `jarfile` (Java
+    import) in the inner create data, using the same lookup as
+    create_api_server. That function pastes these values into the start
+    command unquoted, and the command is later split on spaces and quotes, so
+    a value containing either could add arguments or replace the program. The
+    value must also stay inside the new server directory.
+
+    Args:
+        data: Parsed body of the create server request.
+
+    Returns:
+        The name of the first field whose value contains whitespace or a quote
+        character, is an absolute POSIX or Windows path, has a drive, or has a
+        `..` part. None if every present field passes. Absent fields are
+        skipped.
+    """
+    create_data = _inner_create_data(data)
+    for field in _SERVER_FILE_FIELDS:
+        value = create_data.get(field)
+        if value is None:
+            continue
+        if (
+            any(c.isspace() or c in _UNSAFE_SERVER_FILE_CHARS for c in value)
+            or PurePosixPath(value).is_absolute()
+            or PureWindowsPath(value).is_absolute()
+            or PureWindowsPath(value).drive
+            or ".." in PureWindowsPath(value).parts
+        ):
+            return field
+    return None
 
 
 class ApiServersIndexHandler(BaseApiHandler):
@@ -985,6 +1029,19 @@ class ApiServersIndexHandler(BaseApiHandler):
                     "error": "NOT_AUTHORIZED",
                     "error_data": self.helper.translation.translate(
                         "validators", "insufficientPerms", auth_data[4]["lang"]
+                    ),
+                },
+            )
+        bad_field = _bad_server_file_field(data)
+        if bad_field:
+            return self.finish_json(
+                400,
+                {
+                    "status": "error",
+                    "error": "INVALID_JSON_SCHEMA",
+                    "error_data": f"{bad_field} "
+                    + self.helper.translation.translate(
+                        "validators", "serverFilePath", auth_data[4]["lang"]
                     ),
                 },
             )
