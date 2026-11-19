@@ -952,7 +952,59 @@ def _bad_server_file_field(data: dict) -> str | None:
     return None
 
 
+def _requested_port(data: dict) -> int:
+    # Hytale and SteamCMD fall through to the Bedrock default, as before.
+    if data["monitoring_type"] == "minecraft_java":
+        return data.get("minecraft_java_monitoring_data", {}).get("port", 25565)
+    return data.get("minecraft_bedrock_monitoring_data", {}).get("port", 19132)
+
+
 class ApiServersIndexHandler(BaseApiHandler):
+    def _require_allowed_create_fields(self, auth_data: tuple, data: dict) -> bool:
+        """Validate permissions and file fields for server creation.
+
+        Writes a 403 ``NOT_AUTHORIZED`` response with ``validators.insufficientPerms``
+        when a non-superuser supplies an inner ``command``. Writes a 400
+        ``INVALID_JSON_SCHEMA`` response with the field name and
+        ``validators.serverFilePath`` when ``executable`` or ``jarfile`` fails
+        the server file check.
+
+        Args:
+            auth_data (tuple): User information returned by authentication.
+            data (dict): Validated request body.
+
+        Returns:
+            bool: ``True`` if both checks pass; otherwise ``False``.
+        """
+        # Only superusers may set the start command, the same as PATCH.
+        if _requests_start_command(data) and not self.is_superuser(auth_data):
+            self.finish_json(
+                403,
+                {
+                    "status": "error",
+                    "error": "NOT_AUTHORIZED",
+                    "error_data": self.helper.translation.translate(
+                        "validators", "insufficientPerms", auth_data[4]["lang"]
+                    ),
+                },
+            )
+            return False
+        bad_field = _bad_server_file_field(data)
+        if bad_field:
+            self.finish_json(
+                400,
+                {
+                    "status": "error",
+                    "error": "INVALID_JSON_SCHEMA",
+                    "error_data": f"{bad_field} "
+                    + self.helper.translation.translate(
+                        "validators", "serverFilePath", auth_data[4]["lang"]
+                    ),
+                },
+            )
+            return False
+        return True
+
     def get(self):
         auth_data = self.authenticate_user()
         if not auth_data:
@@ -1013,43 +1065,10 @@ class ApiServersIndexHandler(BaseApiHandler):
                     "error_data": f"{str(err)}",
                 },
             )
-        # Only superusers may set the start command, the same as PATCH.
-        if not self.is_superuser(auth_data) and _requests_start_command(data):
-            return self.finish_json(
-                403,
-                {
-                    "status": "error",
-                    "error": "NOT_AUTHORIZED",
-                    "error_data": self.helper.translation.translate(
-                        "validators", "insufficientPerms", auth_data[4]["lang"]
-                    ),
-                },
-            )
-        bad_field = _bad_server_file_field(data)
-        if bad_field:
-            return self.finish_json(
-                400,
-                {
-                    "status": "error",
-                    "error": "INVALID_JSON_SCHEMA",
-                    "error_data": f"{bad_field} "
-                    + self.helper.translation.translate(
-                        "validators", "serverFilePath", auth_data[4]["lang"]
-                    ),
-                },
-            )
-        # Check to make sure port is allowable
-        if data["monitoring_type"] == "minecraft_java":
-            try:
-                port = data["minecraft_java_monitoring_data"]["port"]
-            except:
-                port = 25565
-        else:
-            try:
-                port = data["minecraft_bedrock_monitoring_data"]["port"]
-            except:
-                port = 19132
-        if port > 65535 or port < 1:
+        if not self._require_allowed_create_fields(auth_data, data):
+            return
+        port = _requested_port(data)
+        if not 1 <= port <= 65535:
             self.finish_json(
                 405,
                 {

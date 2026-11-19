@@ -226,6 +226,48 @@ basic_server_patch_schema = {
 
 
 class ApiServersServerIndexHandler(BaseApiHandler):
+    def _patch_schema(self, auth_data: tuple) -> dict:
+        # prevent general users from becoming bad actors
+        if self.is_superuser(auth_data):
+            return server_patch_schema
+        return basic_server_patch_schema
+
+    def _require_valid_executable(
+        self, auth_data: tuple, data: dict, server_path: str
+    ) -> bool:
+        """Validate the executable in a server update.
+
+        Writes a 400 ``INVALID_JSON_SCHEMA`` response with ``executable`` and
+        ``validators.serverFilePath`` if the value fails the server file check or
+        resolves outside the server directory. This check applies to all callers.
+
+        Args:
+            auth_data (tuple): User information returned by authentication.
+            data (dict): Validated request body.
+            server_path (str): Server directory path.
+
+        Returns:
+            bool: ``True`` if the field is absent or passes both checks;
+                otherwise ``False``.
+        """
+        if "executable" not in data or (
+            Helpers.is_plain_server_file(data["executable"], allow_absolute=True)
+            and Helpers.is_path_within(server_path, data["executable"])
+        ):
+            return True
+        self.finish_json(
+            400,
+            {
+                "status": "error",
+                "error": "INVALID_JSON_SCHEMA",
+                "error_data": "executable "
+                + self.helper.translation.translate(
+                    "validators", "serverFilePath", auth_data[4]["lang"]
+                ),
+            },
+        )
+        return False
+
     def get(self, server_id: str):
         auth_data = self.authenticate_user()
         if not auth_data:
@@ -271,11 +313,7 @@ class ApiServersServerIndexHandler(BaseApiHandler):
             )
 
         try:
-            # prevent general users from becoming bad actors
-            if self.is_superuser(auth_data):
-                validate(data, server_patch_schema)
-            else:
-                validate(data, basic_server_patch_schema)
+            validate(data, self._patch_schema(auth_data))
         except ValidationError as why:
             offending_key = ""
             if why.schema.get("fill", None):
@@ -327,21 +365,8 @@ class ApiServersServerIndexHandler(BaseApiHandler):
             )
 
         server_obj = self.controller.servers.get_server_obj(server_id)
-        if "executable" in data and not (
-            Helpers.is_plain_server_file(data["executable"], allow_absolute=True)
-            and Helpers.is_path_within(server_obj.path, data["executable"])
-        ):
-            return self.finish_json(
-                400,
-                {
-                    "status": "error",
-                    "error": "INVALID_JSON_SCHEMA",
-                    "error_data": "executable "
-                    + self.helper.translation.translate(
-                        "validators", "serverFilePath", auth_data[4]["lang"]
-                    ),
-                },
-            )
+        if not self._require_valid_executable(auth_data, data, server_obj.path):
+            return
         java_flag = False
         for key in data:
             # If we don't validate the input there could be security issues
