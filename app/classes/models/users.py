@@ -14,6 +14,7 @@ from peewee import (
     JOIN,
 )
 from playhouse.shortcuts import model_to_dict
+from playhouse.sqlite_ext import AutoIncrementField
 
 from app.classes.helpers.helpers import Helpers
 from app.classes.models.base_model import BaseModel
@@ -26,7 +27,7 @@ logger = logging.getLogger(__name__)
 #                                   Users Class
 # **********************************************************************************
 class Users(BaseModel):
-    user_id = AutoField()
+    user_id = AutoIncrementField()
     created = DateTimeField(default=datetime.datetime.now)
     last_login = DateTimeField(default=datetime.datetime.now)
     last_update = DateTimeField(default=datetime.datetime.now)
