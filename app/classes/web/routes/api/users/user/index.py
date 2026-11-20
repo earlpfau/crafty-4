@@ -101,10 +101,15 @@ class ApiUsersUserIndexHandler(BaseApiHandler):
                 },
             )
 
-        user_model = self.controller.users.get_user_object(user_id)
-        for totp in user_model.totp_user:
-            self.controller.totp.delete_user_totp(totp, user_model.user_id)
-        self.controller.totp.remove_all_recovery_codes(user_model.user_id)
+        if not self.controller.users.user_id_exists(user_id):
+            return self.finish_json(
+                404,
+                {
+                    "status": "error",
+                    "error": "USER_NOT_FOUND",
+                },
+            )
+
         self.controller.users.remove_user(user_id)
 
         self.controller.management.add_to_audit_log(

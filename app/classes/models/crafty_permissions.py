@@ -44,6 +44,10 @@ class PermissionsCrafty:
     #                                  Crafty Permissions Methods
     # **********************************************************************************
     @staticmethod
+    def remove_user_permissions(user_id):
+        UserCrafty.delete().where(UserCrafty.user_id == user_id).execute()
+
+    @staticmethod
     def get_permissions_list():
         return list(EnumPermissionsCrafty.__members__.values())
 

@@ -8,6 +8,8 @@ from app.classes.models.servers import HelperServers
 
 from app.classes.models.users import HelperUsers
 from app.classes.models.roles import HelperRoles
+from app.classes.models.passkey import HelperPasskey
+from app.classes.models.totp import HelperTOTP
 from app.classes.models.crafty_permissions import (
     PermissionsCrafty,
     EnumPermissionsCrafty,
@@ -339,11 +341,15 @@ class UsersController:
         )
 
     def remove_user(self, user_id):
-        for user in self.get_managed_users(user_id):
-            self.update_user(user.user_id, {"manager": None})
-        for role in HelperUsers.get_managed_roles(user_id):
-            HelperRoles.update_role(role.role_id, {"manager": None})
-        return self.users_helper.remove_user(user_id)
+        with self.users_helper.database.atomic():
+            for user in self.get_managed_users(user_id):
+                self.update_user(user.user_id, {"manager": None})
+            for role in HelperUsers.get_managed_roles(user_id):
+                HelperRoles.update_role(role.role_id, {"manager": None})
+            HelperPasskey.remove_user_passkeys(user_id)
+            HelperTOTP.remove_user_totp(user_id)
+            PermissionsCrafty.remove_user_permissions(user_id)
+            return self.users_helper.remove_user(user_id)
 
     @staticmethod
     def user_id_exists(user_id):
@@ -451,4 +457,6 @@ class UsersController:
 
     def stop_anti_lockout(self):
         self.scheduler.remove_all_jobs()
-        self.users_helper.remove_user(self.get_id_by_name("anti-lockout-user"))
+        lockout_id = self.get_id_by_name("anti-lockout-user")
+        if lockout_id is not None:
+            self.remove_user(lockout_id)

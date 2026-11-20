@@ -90,6 +90,11 @@ class HelperPasskey:
     def get_user_passkeys(user_id):
         return PasskeyData.select().where(PasskeyData.user == user_id)
 
+    @staticmethod
+    def remove_user_passkeys(user_id):
+        PasskeyData.delete().where(PasskeyData.user == user_id).execute()
+        PasskeyChallenge.delete().where(PasskeyChallenge.user == user_id).execute()
+
     def delete_passkey(self, passkey_id):
         with self.database.atomic():
             return PasskeyData.delete().where(PasskeyData.id == passkey_id).execute()

@@ -300,6 +300,7 @@ class HelperUsers:
     def remove_user(self, user_id):
         with self.database.atomic():
             UserRoles.delete().where(UserRoles.user_id == user_id).execute()
+            ApiKeys.delete().where(ApiKeys.user_id == user_id).execute()
             return Users.delete().where(Users.user_id == user_id).execute()
 
     @staticmethod

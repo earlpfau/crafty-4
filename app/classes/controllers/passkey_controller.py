@@ -241,10 +241,13 @@ class PasskeyController:
             self.passkey_helper.delete_challenge(challenge_id)
             return False
 
-        if (
-            challenge_record.user
-            and challenge_record.user.user_id != passkey.user.user_id
-        ):
+        owner_id = passkey.user_id
+        if not HelperUsers.user_id_exists(owner_id):
+            logger.warning("Passkey %s belongs to a deleted user", passkey.id)
+            self.passkey_helper.delete_challenge(challenge_id)
+            return False
+
+        if challenge_record.user_id and challenge_record.user_id != owner_id:
             logger.warning("Credential user mismatch")
             self.passkey_helper.delete_challenge(challenge_id)
             return False
@@ -280,10 +283,8 @@ class PasskeyController:
                 "Possible cloned authenticator detected for passkey %s", passkey.id
             )
 
-        logger.info(
-            "Successfully authenticated user %s via passkey", passkey.user.user_id
-        )
-        return passkey.user.user_id
+        logger.info("Successfully authenticated user %s via passkey", owner_id)
+        return owner_id
 
     def delete_passkey(self, passkey_id, user_id):
         passkey = PasskeyData.get_or_none(PasskeyData.id == passkey_id)
