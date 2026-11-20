@@ -8,6 +8,14 @@
 #
 # Statements run through database.execute_sql directly: the migration manager
 # already wraps this function in a transaction.
+#
+# A failed migration stops Crafty from starting, so when the rebuild cannot be
+# done safely this logs a warning and leaves the table as it is.
+import logging
+import re
+
+# Migration files run through exec() without __name__; log as the manager does.
+logger = logging.getLogger("app.classes.shared.migration")
 
 USER_TABLES = (
     "user_roles",
@@ -18,14 +26,77 @@ USER_TABLES = (
     "passkey_data",
     "passkey_challenges",
 )
-PLAIN_PK = '"user_id" INTEGER NOT NULL PRIMARY KEY'
-AUTO_PK = PLAIN_PK + " AUTOINCREMENT"
+
+# Accept the quoting and spacing a hand-edited schema may use, not only peewee's.
+_USER_ID = r'(?:"user_id"|`user_id`|\[user_id\]|(?<![\w"`\[])user_id(?![\w"`\]]))'
+_COLUMN_PK = re.compile(
+    rf"({_USER_ID}\s+INTEGER\b[^,]*?\bPRIMARY\s+KEY\b(?:\s+(?:ASC|DESC)\b)?)",
+    re.IGNORECASE,
+)
+_TABLE_PK = re.compile(
+    rf",\s*(?:CONSTRAINT\s+\S+\s+)?PRIMARY\s+KEY\s*\(\s*{_USER_ID}\s*\)",
+    re.IGNORECASE,
+)
+_USER_ID_INTEGER = re.compile(rf"({_USER_ID}\s+INTEGER\b)", re.IGNORECASE)
+_AUTOINCREMENT = re.compile(r"\s+AUTOINCREMENT\b", re.IGNORECASE)
+_CREATE_USERS = re.compile(
+    r'^\s*CREATE\s+TABLE\s+(?:"users"|`users`|\[users\]|users)(?=\s*\()',
+    re.IGNORECASE,
+)
 
 
 def _users_ddl(database):
     return database.execute_sql(
         "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'"
     ).fetchone()[0]
+
+
+def _has_autoincrement(ddl):
+    return _AUTOINCREMENT.search(ddl) is not None
+
+
+def _with_autoincrement(ddl):
+    if _COLUMN_PK.search(ddl):
+        return _COLUMN_PK.sub(r"\1 AUTOINCREMENT", ddl, count=1)
+    # AUTOINCREMENT is only allowed on a column-level INTEGER PRIMARY KEY.
+    if _TABLE_PK.search(ddl) and _USER_ID_INTEGER.search(ddl):
+        ddl = _TABLE_PK.sub("", ddl, count=1)
+        return _USER_ID_INTEGER.sub(r"\1 PRIMARY KEY AUTOINCREMENT", ddl, count=1)
+    return None
+
+
+def _without_autoincrement(ddl):
+    return _AUTOINCREMENT.sub("", ddl, count=1)
+
+
+# Returns a reason the users table cannot be rebuilt here, or None.
+def _rebuild_blocker(database):
+    # Dropping the old table counts as deleting every user, which fails against
+    # enforced foreign keys. The pragma cannot be turned off inside the
+    # transaction this migration runs in.
+    if database.execute_sql("PRAGMA foreign_keys").fetchone()[0]:
+        return "foreign key enforcement is on"
+    return None
+
+
+def _rebuild_users(database, new_ddl):
+    renamed, count = _CREATE_USERS.subn('CREATE TABLE "users_new"', new_ddl, count=1)
+    if count != 1:
+        return False
+    indexes = [
+        row[0]
+        for row in database.execute_sql(
+            "SELECT sql FROM sqlite_master "
+            "WHERE type = 'index' AND tbl_name = 'users' AND sql IS NOT NULL"
+        ).fetchall()
+    ]
+    database.execute_sql(renamed)
+    database.execute_sql('INSERT INTO "users_new" SELECT * FROM "users"')
+    database.execute_sql('DROP TABLE "users"')
+    database.execute_sql('ALTER TABLE "users_new" RENAME TO "users"')
+    for index_sql in indexes:
+        database.execute_sql(index_sql)
+    return True
 
 
 # Highest user ID still referenced anywhere, including by deleted users.
@@ -45,35 +116,7 @@ def _highest_seen_user_id(database):
     return highest
 
 
-def _rebuild_users(database, old_pk, new_pk):
-    ddl = _users_ddl(database)
-    if old_pk not in ddl:
-        raise RuntimeError(f"Unexpected users table definition: {ddl}")
-    indexes = [
-        row[0]
-        for row in database.execute_sql(
-            "SELECT sql FROM sqlite_master "
-            "WHERE type = 'index' AND tbl_name = 'users' AND sql IS NOT NULL"
-        ).fetchall()
-    ]
-    new_ddl = ddl.replace(old_pk, new_pk, 1).replace(
-        'CREATE TABLE "users"', 'CREATE TABLE "users_new"', 1
-    )
-    database.execute_sql(new_ddl)
-    database.execute_sql('INSERT INTO "users_new" SELECT * FROM "users"')
-    database.execute_sql('DROP TABLE "users"')
-    database.execute_sql('ALTER TABLE "users_new" RENAME TO "users"')
-    for index_sql in indexes:
-        database.execute_sql(index_sql)
-
-
-def migrate(migrator, database, **kwargs):
-    if "AUTOINCREMENT" in _users_ddl(database).upper():
-        return
-
-    # Read this before the cleanup below removes the orphaned rows.
-    highest = _highest_seen_user_id(database)
-
+def _remove_orphans(database):
     for table in USER_TABLES:
         database.execute_sql(
             f'DELETE FROM "{table}" WHERE user_id IS NOT NULL '
@@ -86,7 +129,27 @@ def migrate(migrator, database, **kwargs):
             'OR manager NOT IN (SELECT user_id FROM "users"))'
         )
 
-    _rebuild_users(database, PLAIN_PK, AUTO_PK)
+
+def migrate(_migrator, database, **kwargs):
+    ddl = _users_ddl(database)
+    if _has_autoincrement(ddl):
+        return
+
+    # Read this before the cleanup below removes the orphaned rows.
+    highest = _highest_seen_user_id(database)
+    _remove_orphans(database)
+
+    new_ddl = _with_autoincrement(ddl)
+    reason = _rebuild_blocker(database)
+    if reason is None and (new_ddl is None or not _rebuild_users(database, new_ddl)):
+        reason = f"unrecognised users table definition: {ddl}"
+    if reason:
+        logger.warning(
+            "Not rebuilding the users table with AUTOINCREMENT (%s); deleted "
+            "user IDs may be reused.",
+            reason,
+        )
+        return
 
     # Copying the rows set the counter to MAX(user_id); raise it past any ID
     # that only survives in other tables.
@@ -100,8 +163,14 @@ def migrate(migrator, database, **kwargs):
     )
 
 
-def rollback(migrator, database, **kwargs):
-    if "AUTOINCREMENT" not in _users_ddl(database).upper():
+def rollback(_migrator, database, **kwargs):
+    ddl = _users_ddl(database)
+    if not _has_autoincrement(ddl):
         return
-    _rebuild_users(database, AUTO_PK, PLAIN_PK)
+    reason = _rebuild_blocker(database)
+    if reason is None and not _rebuild_users(database, _without_autoincrement(ddl)):
+        reason = f"unrecognised users table definition: {ddl}"
+    if reason:
+        logger.warning("Not removing AUTOINCREMENT from the users table (%s).", reason)
+        return
     database.execute_sql("DELETE FROM sqlite_sequence WHERE name = 'users'")
