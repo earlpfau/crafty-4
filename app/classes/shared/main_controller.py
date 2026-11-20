@@ -342,10 +342,11 @@ class Controller:
     def add_system_user(self):
         self.users_helper.add_user(
             "system",
-            Helpers.random_string_generator(64),
-            "default@example.com",
-            False,
-            False,
+            None,
+            password=Helpers.random_string_generator(64),
+            email="default@example.com",
+            enabled=False,
+            superuser=False,
         )
 
     def log_status(self, source_path, dest_path, exec_user):
