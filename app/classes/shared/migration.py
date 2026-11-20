@@ -101,6 +101,44 @@ class Migrator(object):
         """
         self.operations = []
 
+    def _append_rebuild(self, table: str, operation):
+        # Peewee runs these SQLite operations by copying the table into a new
+        # one, which resets an AUTOINCREMENT counter to the current highest
+        # rowid and lets deleted IDs be handed out again. Put it back afterwards.
+        saved = {}
+
+        def has_sequence_table():
+            return (
+                self.database.execute_sql(
+                    "SELECT 1 FROM sqlite_master "
+                    "WHERE type = 'table' AND name = 'sqlite_sequence'"
+                ).fetchone()
+                is not None
+            )
+
+        def save():
+            if has_sequence_table():
+                row = self.database.execute_sql(
+                    "SELECT seq FROM sqlite_sequence WHERE name = ?", (table,)
+                ).fetchone()
+                saved["seq"] = row[0] if row else None
+
+        def restore():
+            seq = saved.get("seq")
+            if seq is None or not has_sequence_table():
+                return
+            self.database.execute_sql(
+                "INSERT INTO sqlite_sequence (name, seq) SELECT ?, 0 WHERE NOT EXISTS "
+                "(SELECT 1 FROM sqlite_sequence WHERE name = ?)",
+                (table, table),
+            )
+            self.database.execute_sql(
+                "UPDATE sqlite_sequence SET seq = ? WHERE name = ? AND seq < ?",
+                (seq, table, seq),
+            )
+
+        self.operations.extend([save, operation, restore])
+
     def sql(self, sql: str, *params):
         """
         Executes raw SQL.
@@ -160,10 +198,11 @@ class Migrator(object):
                 self.operations.append(
                     self.migrator.drop_index(model._meta.table_name, index_name)
                 )
-            self.operations.append(
+            self._append_rebuild(
+                model._meta.table_name,
                 self.migrator.drop_column(
                     model._meta.table_name, field.column_name, cascade=False
-                )
+                ),
             )
         return model
 
@@ -195,8 +234,9 @@ class Migrator(object):
         model._meta.add_field(new_name, field)
         if isinstance(field, peewee.ForeignKeyField):
             field.column_name = new_name = field.column_name + "_id"
-        self.operations.append(
-            self.migrator.rename_column(model._meta.table_name, old_name, new_name)
+        self._append_rebuild(
+            model._meta.table_name,
+            self.migrator.rename_column(model._meta.table_name, old_name, new_name),
         )
         return model
 
@@ -210,8 +250,9 @@ class Migrator(object):
         """
         Alter field data type in database.
         """
-        self.operations.append(
-            self.migrator.alter_column_type(model._meta.table_name, column_name, field)
+        self._append_rebuild(
+            model._meta.table_name,
+            self.migrator.alter_column_type(model._meta.table_name, column_name, field),
         )
         return model
 
@@ -280,8 +321,9 @@ class Migrator(object):
         for name in names:
             field = model._meta.fields[name]
             field.null = False
-            self.operations.append(
-                self.migrator.add_not_null(model._meta.table_name, field.column_name)
+            self._append_rebuild(
+                model._meta.table_name,
+                self.migrator.add_not_null(model._meta.table_name, field.column_name),
             )
         return model
 
@@ -291,8 +333,9 @@ class Migrator(object):
         for name in names:
             field = model._meta.fields[name]
             field.null = True
-            self.operations.append(
-                self.migrator.drop_not_null(model._meta.table_name, field.column_name)
+            self._append_rebuild(
+                model._meta.table_name,
+                self.migrator.drop_not_null(model._meta.table_name, field.column_name),
             )
         return model
 
