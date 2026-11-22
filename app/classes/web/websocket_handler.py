@@ -41,11 +41,12 @@ class WebSocketHandler(tornado.websocket.WebSocketHandler):
         Returns:
             str: Resolved client IP address.
         """
+        settings = self.helper.get_all_settings()
         return resolve_client_ip(
             self.request.remote_ip,
             self.request.headers,
-            self.helper.get_setting("trusted_proxies", []),
-            self.helper.get_setting("client_ip_header", FORWARDED_FOR),
+            settings.get("trusted_proxies", []),
+            settings.get("client_ip_header", FORWARDED_FOR),
         )
 
     # pylint: disable=arguments-differ
