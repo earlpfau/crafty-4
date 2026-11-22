@@ -32,22 +32,28 @@ def _is_fresh_install(database):
         return True
 
 
-def migrate(migrator, database, **kwargs):
-    # An empty trusted_proxies list used to accept proxy headers from every
-    # client. It now means "trust none" and "*" means "trust all", so keep the
-    # old behavior for existing installs. New installs keep the empty list.
-    # This runs once, so a list emptied later on purpose is left alone.
+def _trust_all_if_empty(database, helper):
     if _is_fresh_install(database):
         return
-    settings = _load_settings(migrator.helper)
+    settings = _load_settings(helper)
     if settings is None:
         return
     proxies = settings.get("trusted_proxies")
     if not isinstance(proxies, list) or any(str(item).strip() for item in proxies):
         return
     settings["trusted_proxies"] = ["*"]
-    _save_settings(migrator.helper, settings)
+    _save_settings(helper, settings)
     logger.info('Set trusted_proxies to ["*"] to keep trusting all proxy headers')
+
+
+def migrate(migrator, database, **kwargs):
+    # An empty trusted_proxies list used to accept proxy headers from every
+    # client. It now means "trust none" and "*" means "trust all", so keep the
+    # old behavior for existing installs. New installs keep the empty list.
+    # The migration manager replays finished migrations without running their
+    # queued operations, so queue the change to keep a list emptied later on
+    # purpose from being rewritten at the next upgrade.
+    migrator.operations.append(lambda: _trust_all_if_empty(database, migrator.helper))
 
 
 def rollback(migrator, _database, **kwargs):

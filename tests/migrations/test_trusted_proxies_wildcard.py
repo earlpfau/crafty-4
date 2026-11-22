@@ -84,3 +84,15 @@ def test_fresh_install_keeps_empty_list(config_file, run_migration, database):
     write_config(config_file, trusted_proxies=[])
     run_migration()
     assert read_proxies(config_file) == []
+
+
+def test_replay_keeps_list_emptied_after_upgrade(config_file, run_migration, database):
+    write_config(config_file, trusted_proxies=[])
+    run_migration()
+    write_config(config_file, trusted_proxies=[])
+    helper = Helpers()
+    helper.settings_file = str(config_file)
+    # Building the migrator replays every finished migration, as the next
+    # upgrade with a new pending migration does
+    _ = MigrationManager(database, helper).migrator
+    assert read_proxies(config_file) == []
