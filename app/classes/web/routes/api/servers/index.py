@@ -1,9 +1,14 @@
 import logging
+import os
 
 from jsonschema import ValidationError, validate
 import orjson
 from app.classes.helpers.helpers import Helpers
 from app.classes.models.crafty_permissions import EnumPermissionsCrafty
+from app.classes.shared.main_controller import (
+    MODDED_TYPES,
+    download_jar_server_file,
+)
 from app.classes.web.base_api_handler import BaseApiHandler
 
 logger = logging.getLogger(__name__)
@@ -923,31 +928,41 @@ def _requests_start_command(data: dict) -> bool:
 _SERVER_FILE_FIELDS = ("executable", "jarfile")
 
 
-def _bad_server_file_field(data: dict) -> str | None:
-    """Find the first server file field in a create request that is unsafe.
+def _bad_server_file_field(data: dict, server_path: str) -> str | None:
+    """Find the first invalid server file field in a create request.
 
-    Checks `executable` (Bedrock and Hytale import) and `jarfile` (Java
-    import) in the inner create data, using the same lookup as
-    create_api_server. That function pastes these values into the start
-    command unquoted, and the command is later split on spaces and quotes, so
-    a value containing either could add arguments or replace the program. The
-    value must also stay inside the new server directory.
+    File names enter the start command without quotes, so whitespace and quotes
+    can add arguments. Paths must also stay within the server directory.
 
     Args:
-        data: Parsed body of the create server request.
+        data (dict): Validated create request body.
+        server_path (str): New server directory or a stand-in that file paths
+            must resolve inside.
 
     Returns:
-        The name of the first field whose value contains whitespace or a quote
-        character, is an absolute POSIX or Windows path, has a drive, or has a
-        `..` part. None if every present field passes. Absent fields are
-        skipped.
+        str | None: ``version`` for an invalid modded Java download name,
+            ``type`` for another invalid Java download name, or the first
+            invalid inner ``executable`` or ``jarfile`` field. Absent fields
+            are skipped. Returns None if all checks pass.
+
+    Raises:
+        KeyError: If a required create data key is missing.
     """
+    root_create_data = data.get(f"{data['create_type']}_create_data", {})
     create_data = _inner_create_data(data)
+    if (
+        data["create_type"] == "minecraft_java"
+        and root_create_data.get("create_type") == "download_jar"
+        and not Helpers.is_plain_server_file(
+            download_jar_server_file(create_data), server_path
+        )
+    ):
+        return "type" if create_data["type"] not in MODDED_TYPES else "version"
     for field in _SERVER_FILE_FIELDS:
         value = create_data.get(field)
         if value is None:
             continue
-        if not Helpers.is_plain_server_file(value):
+        if not Helpers.is_plain_server_file(value, server_path):
             return field
     return None
 
@@ -966,15 +981,18 @@ class ApiServersIndexHandler(BaseApiHandler):
         Writes a 403 ``NOT_AUTHORIZED`` response with ``validators.insufficientPerms``
         when a non-superuser supplies an inner ``command``. Writes a 400
         ``INVALID_JSON_SCHEMA`` response with the field name and
-        ``validators.serverFilePath`` when ``executable`` or ``jarfile`` fails
-        the server file check.
+        ``validators.serverFilePath`` when a server file field fails validation.
+        An invalid ``log_location`` produces a 400 ``INVALID_JSON_SCHEMA``
+        response with the field name and ``validators.serverDirPath``. Its path
+        is checked with ``is_path_within`` against a fresh UUID path under
+        ``servers_dir`` representing the new server directory.
 
         Args:
             auth_data (tuple): User information returned by authentication.
             data (dict): Validated request body.
 
         Returns:
-            bool: ``True`` if both checks pass; otherwise ``False``.
+            bool: ``True`` if all checks pass; otherwise ``False``.
         """
         # Only superusers may set the start command, the same as PATCH.
         if _requests_start_command(data) and not self.is_superuser(auth_data):
@@ -989,21 +1007,44 @@ class ApiServersIndexHandler(BaseApiHandler):
                 },
             )
             return False
-        bad_field = _bad_server_file_field(data)
+        # The new server's directory doesn't exist yet. A fresh name under
+        # servers_dir stands in for it, so paths are checked against the same
+        # parent create_api_server will use.
+        # TODO: Temporary. Move into create_api_server after its planned
+        # refactor to cut complexity and replace the create type elif chain.
+        new_server_path = os.path.join(self.helper.servers_dir, Helpers.create_uuid())
+        bad_field = _bad_server_file_field(data, new_server_path)
         if bad_field:
-            self.finish_json(
-                400,
-                {
-                    "status": "error",
-                    "error": "INVALID_JSON_SCHEMA",
-                    "error_data": f"{bad_field} "
-                    + self.helper.translation.translate(
-                        "validators", "serverFilePath", auth_data[4]["lang"]
-                    ),
-                },
-            )
+            self._finish_bad_path(auth_data, bad_field, "serverFilePath")
+            return False
+        if not Helpers.is_path_within(new_server_path, data.get("log_location", "")):
+            self._finish_bad_path(auth_data, "log_location", "serverDirPath")
             return False
         return True
+
+    def _finish_bad_path(self, auth_data: tuple, field: str, message_key: str):
+        """Write a localized 400 ``INVALID_JSON_SCHEMA`` response.
+
+        Args:
+            auth_data (tuple): Authentication data containing the user's language.
+            field (str): Field name to include in the error data.
+            message_key (str): Key in the ``validators`` translations.
+
+        Returns:
+            None: The error data contains the field name, a space, and the
+                translated message.
+        """
+        self.finish_json(
+            400,
+            {
+                "status": "error",
+                "error": "INVALID_JSON_SCHEMA",
+                "error_data": f"{field} "
+                + self.helper.translation.translate(
+                    "validators", message_key, auth_data[4]["lang"]
+                ),
+            },
+        )
 
     def get(self):
         auth_data = self.authenticate_user()

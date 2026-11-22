@@ -911,6 +911,7 @@
         "roleServerId": "Server ID property must be a string with a minimum length of 1",
         "roleServerPerms": "Server permissions must be an 8-bit string",
         "serverCreateName": "Server name must be a string with a minimum length of 2 and must not include: \\ / or # ",
+        "serverDirPath": "must stay inside the server directory, without an absolute path, drive, or .. path segment.",
         "serverExeCommand": "Server execution command must be a string with a minimum length of 1.",
         "serverFilePath": "must be a path inside the server directory, with no whitespace or quote characters (\" ' `).",
         "serverLogPath": "Server log path must be a string with a minimum length of 1",

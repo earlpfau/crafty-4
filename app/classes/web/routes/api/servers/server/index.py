@@ -225,6 +225,10 @@ basic_server_patch_schema = {
 }
 
 
+# PATCH fields that must resolve inside the server directory.
+_SERVER_DIR_FIELDS = ("executable", "log_path")
+
+
 class ApiServersServerIndexHandler(BaseApiHandler):
     def _patch_schema(self, auth_data: tuple) -> dict:
         # prevent general users from becoming bad actors
@@ -232,14 +236,13 @@ class ApiServersServerIndexHandler(BaseApiHandler):
             return server_patch_schema
         return basic_server_patch_schema
 
-    def _require_valid_executable(
+    def _require_paths_in_server_dir(
         self, auth_data: tuple, data: dict, server_path: str
     ) -> bool:
-        """Validate the executable in a server update.
+        """Check that supplied server paths resolve inside the server directory.
 
-        Writes a 400 ``INVALID_JSON_SCHEMA`` response with ``executable`` and
-        ``validators.serverFilePath`` if the value fails the server file check or
-        resolves outside the server directory. This check applies to all callers.
+        Writes a 400 ``INVALID_JSON_SCHEMA`` response with the field name and
+        translated ``validators.serverDirPath`` message for the first invalid path.
 
         Args:
             auth_data (tuple): User information returned by authentication.
@@ -247,26 +250,23 @@ class ApiServersServerIndexHandler(BaseApiHandler):
             server_path (str): Server directory path.
 
         Returns:
-            bool: ``True`` if the field is absent or passes both checks;
-                otherwise ``False``.
+            bool: True if all supplied paths are inside the directory, else False.
         """
-        if "executable" not in data or (
-            Helpers.is_plain_server_file(data["executable"], allow_absolute=True)
-            and Helpers.is_path_within(server_path, data["executable"])
-        ):
-            return True
-        self.finish_json(
-            400,
-            {
-                "status": "error",
-                "error": "INVALID_JSON_SCHEMA",
-                "error_data": "executable "
-                + self.helper.translation.translate(
-                    "validators", "serverFilePath", auth_data[4]["lang"]
-                ),
-            },
-        )
-        return False
+        for field in _SERVER_DIR_FIELDS:
+            if field in data and not Helpers.is_path_within(server_path, data[field]):
+                self.finish_json(
+                    400,
+                    {
+                        "status": "error",
+                        "error": "INVALID_JSON_SCHEMA",
+                        "error_data": f"{field} "
+                        + self.helper.translation.translate(
+                            "validators", "serverDirPath", auth_data[4]["lang"]
+                        ),
+                    },
+                )
+                return False
+        return True
 
     def get(self, server_id: str):
         auth_data = self.authenticate_user()
@@ -365,7 +365,7 @@ class ApiServersServerIndexHandler(BaseApiHandler):
             )
 
         server_obj = self.controller.servers.get_server_obj(server_id)
-        if not self._require_valid_executable(auth_data, data, server_obj.path):
+        if not self._require_paths_in_server_dir(auth_data, data, server_obj.path):
             return
         java_flag = False
         for key in data:

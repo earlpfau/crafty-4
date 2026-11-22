@@ -1074,39 +1074,47 @@ class Helpers:
         return True
 
     @staticmethod
-    def is_plain_server_file(value: str, allow_absolute: bool = False) -> bool:
-        """Return True if value is a valid server file name.
-
-        This is a text check and does not follow symlinks. Server creation
-        (POST /api/v2/servers) uses the default ``allow_absolute=False``, because
-        the value is pasted unquoted into the start command and the server
-        directory does not exist yet. PATCH /api/v2/servers/<id> passes
-        ``allow_absolute=True`` and then calls ``is_path_within`` on the real
-        server directory, so an absolute path is accepted only if it resolves
-        inside that directory.
+    def is_plain_server_file(value: str, server_path) -> bool:
+        """Check whether a server file name is safe for an unquoted start command.
 
         Args:
-            value (str): Server file name stored as ``executable`` or supplied
-                as ``executable`` or ``jarfile``.
-            allow_absolute (bool): If True, absolute POSIX or Windows paths and
-                Windows drives are allowed. Defaults to False.
+            value (str): File name to check for whitespace, quotes, and traversal.
+            server_path: Server directory the file must resolve inside; it may
+                not exist yet.
 
         Returns:
-            bool: ``False`` for whitespace, characters in ``allowed_quotes``, or
-            a ``..`` path part separated by either slash. When ``allow_absolute``
-            is False, also ``False`` for absolute POSIX or Windows paths and any
-            Windows drive, including drive-relative paths such as ``C:x.exe``.
-            Otherwise, ``True``.
+            bool: ``True`` if the name contains no whitespace or allowed quotes
+                and resolves inside the server directory, otherwise ``False``.
         """
         if any(c.isspace() or c in Helpers.allowed_quotes for c in value):
             return False
-        if ".." in pathlib.PureWindowsPath(value).parts:
-            return False
-        return allow_absolute or not (
-            pathlib.PurePosixPath(value).is_absolute()
-            or pathlib.PureWindowsPath(value).is_absolute()
-            or pathlib.PureWindowsPath(value).drive
+        return Helpers.is_path_within(server_path, value)
+
+    @staticmethod
+    def server_log_path(server_path, log_path):
+        """Find the log path and check that it resolves inside the server directory.
+
+        Glob patterns select the newest match by modification time. Literal paths
+        and patterns without matches are returned unchanged. Paths outside the
+        server directory are logged and rejected.
+
+        Args:
+            server_path: Server directory path.
+            log_path: Absolute path or path relative to the server directory.
+
+        Returns:
+            pathlib.Path or None: The expanded path before symlink resolution, or
+                None if it resolves outside the server directory.
+        """
+        active_log = Helpers.resolve_log_path(pathlib.Path(server_path, log_path))
+        # Resolve first so the check does not join server_path a second time.
+        if Helpers.is_path_within(server_path, active_log.resolve()):
+            return active_log
+        logger.warning(
+            f"Log path {log_path} for server directory {server_path} is outside "
+            "the server directory. Ignoring it."
         )
+        return None
 
     @staticmethod
     def resolve_log_path(log_path):
