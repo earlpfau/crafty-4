@@ -37,6 +37,7 @@
     },
     "configJson": {
         "trusted_proxies": "Trusted Proxies (reverse proxy addresses, separated by commas; * trusts all; blank trusts none)",
+        "client_ip_header": "Client IP Header (set or overwritten by your proxy)",
         "False": "False",
         "True": "True",
         "allow_nsfw_profile_pictures": "Allow Gravatar™ NSFW profile pictures",

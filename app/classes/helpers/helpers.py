@@ -150,6 +150,7 @@ MASTER_CONFIG = {
     ],
     "sampling_fallback_divisor": 12,
     "trusted_proxies": [],
+    "client_ip_header": "X-Forwarded-For",
     "max_image_upload_size_mb": 5,
 }
 
@@ -176,6 +177,7 @@ CONFIG_CATEGORIES = {
         "enable_passkey_auth",
         "passkey_rp_name",
         "trusted_proxies",
+        "client_ip_header",
     ],
     "logs": [
         "max_log_lines",

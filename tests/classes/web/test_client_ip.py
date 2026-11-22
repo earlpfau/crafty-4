@@ -2,6 +2,7 @@ import pytest
 from tornado.httputil import HTTPHeaders
 
 from app.classes.web.client_ip import (
+    normalize_client_ip_header,
     parse_trusted_proxies,
     resolve_client_ip,
     trusts_all_proxies,
@@ -51,8 +52,54 @@ def test_chain_of_trusted_proxies_is_skipped():
 
 
 def test_real_ip_header_used_only_from_trusted_proxy():
-    assert resolve_client_ip(PROXY, headers(X_Real_IP=CLIENT), [PROXY]) == CLIENT
-    assert resolve_client_ip(CLIENT, headers(X_Real_IP=SPOOFED), [PROXY]) == CLIENT
+    real_ip = headers(X_Real_IP=CLIENT)
+    assert resolve_client_ip(PROXY, real_ip, [PROXY], "X-Real-IP") == CLIENT
+    spoofed = headers(X_Real_IP=SPOOFED)
+    assert resolve_client_ip(CLIENT, spoofed, [PROXY], "X-Real-IP") == CLIENT
+
+
+def test_real_ip_setting_ignores_client_sent_forwarded_for():
+    # A proxy that only sets X-Real-IP passes the client's X-Forwarded-For on
+    sent = headers(X_Forwarded_For=SPOOFED, X_Real_IP=CLIENT)
+    assert resolve_client_ip(PROXY, sent, [PROXY], "X-Real-IP") == CLIENT
+
+
+def test_forwarded_for_setting_ignores_client_sent_real_ip():
+    # A proxy that only appends X-Forwarded-For passes the client's X-Real-IP on
+    sent = headers(X_Forwarded_For=CLIENT, X_Real_IP=SPOOFED)
+    assert resolve_client_ip(PROXY, sent, [PROXY]) == CLIENT
+    assert resolve_client_ip(PROXY, headers(X_Real_IP=SPOOFED), [PROXY]) == PROXY
+
+
+def test_real_ip_setting_without_real_ip_returns_socket_address():
+    sent = headers(X_Forwarded_For=SPOOFED)
+    assert resolve_client_ip(PROXY, sent, [PROXY], "X-Real-IP") == PROXY
+
+
+def test_invalid_real_ip_is_reported_as_unknown():
+    sent = headers(X_Real_IP="not-an-ip")
+    assert resolve_client_ip(PROXY, sent, [PROXY], "X-Real-IP") == "0.0.0.0"
+
+
+@pytest.mark.parametrize("setting", ["X-Forwarded-For", "X-Real-IP"])
+def test_wildcard_ignores_header_setting(setting):
+    sent = headers(X_Forwarded_For=f"{CLIENT}, {PROXY}", X_Real_IP=SPOOFED)
+    assert resolve_client_ip(CLIENT, sent, ["*"], setting) == SPOOFED
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("X-Forwarded-For", "X-Forwarded-For"),
+        ("X-Real-IP", "X-Real-IP"),
+        (" x-real-ip ", "X-Real-IP"),
+        ("Forwarded", "X-Forwarded-For"),
+        ("", "X-Forwarded-For"),
+        (None, "X-Forwarded-For"),
+    ],
+)
+def test_normalize_client_ip_header(value, expected):
+    assert normalize_client_ip_header(value) == expected
 
 
 def test_trusted_proxy_without_headers_returns_socket_address():

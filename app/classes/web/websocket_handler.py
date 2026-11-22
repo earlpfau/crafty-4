@@ -5,7 +5,7 @@ from urllib.parse import parse_qsl
 import tornado.websocket
 
 from app.classes.shared.main_controller import Controller
-from app.classes.web.client_ip import resolve_client_ip
+from app.classes.web.client_ip import FORWARDED_FOR, resolve_client_ip
 from app.classes.helpers.helpers import Helpers
 from app.classes.shared.websocket_manager import WebSocketManager
 
@@ -45,6 +45,7 @@ class WebSocketHandler(tornado.websocket.WebSocketHandler):
             self.request.remote_ip,
             self.request.headers,
             self.helper.get_setting("trusted_proxies", []),
+            self.helper.get_setting("client_ip_header", FORWARDED_FOR),
         )
 
     # pylint: disable=arguments-differ

@@ -8,6 +8,9 @@ logger = logging.getLogger(__name__)
 
 UNKNOWN_IP = "0.0.0.0"
 TRUST_ALL_PROXIES = "*"
+FORWARDED_FOR = "X-Forwarded-For"
+REAL_IP = "X-Real-IP"
+CLIENT_IP_HEADERS = (FORWARDED_FOR, REAL_IP)
 
 IPNetwork = t.Union[ipaddress.IPv4Network, ipaddress.IPv6Network]
 IPAddress = t.Union[ipaddress.IPv4Address, ipaddress.IPv6Address]
@@ -48,6 +51,24 @@ def trusts_all_proxies(entries: t.Iterable[t.Any]) -> bool:
         bool: True if an entry equals "*" after whitespace is stripped.
     """
     return any(str(entry).strip() == TRUST_ALL_PROXIES for entry in entries or [])
+
+
+def normalize_client_ip_header(value: t.Any) -> str:
+    """Return the canonical name of a supported client IP header.
+
+    Args:
+        value: Configured header name, matched without regard to case or
+            surrounding whitespace.
+
+    Returns:
+        str: X-Forwarded-For or X-Real-IP. Unrecognized values, including
+        None and blank values, return X-Forwarded-For.
+    """
+    text = str(value or "").strip().lower()
+    for name in CLIENT_IP_HEADERS:
+        if text == name.lower():
+            return name
+    return FORWARDED_FOR
 
 
 def _parse_ip(value: t.Optional[str]) -> t.Optional[IPAddress]:
@@ -93,23 +114,29 @@ def resolve_client_ip(
     socket_ip: t.Optional[str],
     headers: t.Mapping[str, str],
     trusted_proxies: t.Iterable[t.Any],
+    client_ip_header: t.Any = FORWARDED_FOR,
 ) -> str:
-    """Resolve the client IP from the socket address and proxy headers.
+    """Determine the client IP address from the socket and proxy headers.
 
-    A "*" entry accepts headers from every client, using X-Real-IP first,
-    then the leftmost X-Forwarded-For entry. Any client can spoof its IP in
-    this mode. With no valid entries, headers are ignored.
+    For a listed proxy, read only the configured header. Choose a header the
+    proxy sets or overwrites; a forwarded client-supplied header can be
+    spoofed. X-Forwarded-For is read right to left, stopping at the first
+    address outside the trusted networks, or using the leftmost address when
+    all are trusted. The proxy must append to or overwrite this header.
+    X-Real-IP contains a single address. A missing header uses the socket
+    address.
 
-    Otherwise, headers are accepted only from a listed socket address.
-    X-Forwarded-For is read from right to left to find the first unlisted
-    address, or the leftmost address if all are listed. X-Real-IP is used
-    when X-Forwarded-For is absent. The socket address is used when no
-    applicable header is present.
+    With "*" in trusted_proxies, the setting has no effect. Headers are
+    accepted from every client, using X-Real-IP first, then the leftmost
+    X-Forwarded-For entry. Any client can spoof its IP in this mode. With
+    no valid networks or an unlisted socket address, headers are ignored.
 
     Args:
         socket_ip: Socket peer address, or None.
         headers: Request headers.
         trusted_proxies: Trusted proxy configuration entries.
+        client_ip_header: Header to read from a listed proxy. Defaults to
+            X-Forwarded-For; X-Real-IP is also supported.
 
     Returns:
         str: The client address, with IPv4-mapped IPv6 converted to IPv4,
@@ -130,10 +157,14 @@ def resolve_client_ip(
     if not networks or not _is_trusted_proxy(socket_address, networks):
         return str(socket_address)
 
-    forwarded = headers.get("X-Forwarded-For")
+    # Read only the header the proxy is configured to set. A proxy passes the
+    # other header through from the client untouched.
+    if normalize_client_ip_header(client_ip_header) == REAL_IP:
+        real_ip = headers.get(REAL_IP)
+        if real_ip:
+            return _ip_or_unknown(_parse_ip(real_ip))
+        return str(socket_address)
+    forwarded = headers.get(FORWARDED_FOR)
     if forwarded:
         return _client_from_forwarded_for(forwarded, networks)
-    real_ip = headers.get("X-Real-IP")
-    if real_ip:
-        return _ip_or_unknown(_parse_ip(real_ip))
     return str(socket_address)

@@ -12,7 +12,7 @@ from app.classes.helpers.helpers import Helpers
 from app.classes.helpers.file_helpers import FileHelpers
 from app.classes.helpers.embed_helpers import build_embed_meta
 from app.classes.shared.main_controller import Controller
-from app.classes.web.client_ip import resolve_client_ip
+from app.classes.web.client_ip import FORWARDED_FOR, resolve_client_ip
 from app.classes.shared.translation import Translation
 from app.classes.shared.main_models import DatabaseShortcuts
 from app.classes.models.users import DoesNotExist
@@ -81,6 +81,7 @@ class BaseHandler(tornado.web.RequestHandler):
             self.request.remote_ip,
             self.request.headers,
             self.helper.get_setting("trusted_proxies", []),
+            self.helper.get_setting("client_ip_header", FORWARDED_FOR),
         )
 
     def get_embed_meta(self, page_path):
