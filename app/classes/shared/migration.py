@@ -160,11 +160,21 @@ class Migrator(object):
                 self.operations.append(
                     self.migrator.drop_index(model._meta.table_name, index_name)
                 )
-            self.operations.append(
-                self.migrator.drop_column(
-                    model._meta.table_name, field.column_name, cascade=False
+            try:
+                self.operations.append(
+                    self.migrator.drop_column(
+                        model._meta.table_name,
+                        field.column_name,
+                        cascade=False,
+                        legacy=True,
+                    )
                 )
-            )
+            except TypeError:
+                self.operations.append(
+                    self.migrator.drop_column(
+                        model._meta.table_name, field.column_name, cascade=False
+                    )
+                )
         return model
 
     def __del_field__(self, model: peewee.Model, field: peewee.Field):
@@ -482,7 +492,11 @@ class MigrationManager(object):
                 return name
 
         except Exception:
-            self.database.rollback()
+            if (
+                hasattr(self.database, "in_transaction")
+                and self.database.in_transaction()
+            ):
+                self.database.rollback()
             operation_name = "Rollback" if rollback else "Migration"
             logger.exception("{} failed: {}".format(operation_name, name))
             raise
