@@ -6,8 +6,11 @@
 # table with AUTOINCREMENT so IDs are never handed out twice, and drop the rows
 # that deleted users left behind.
 #
-# Statements run through database.execute_sql directly: the migration manager
-# already wraps this function in a transaction.
+# Statements run through database.execute_sql directly. The migration manager
+# wraps the real run in a transaction, but before each later migration it
+# replays every finished one with fake=True outside a transaction, and a fake
+# run cannot stop SQL sent this way. migrate() therefore returns early once
+# migratehistory lists it; the manager only records it after migrate() returns.
 #
 # A failed migration stops Crafty from starting, so when the rebuild cannot be
 # done safely this logs a warning and leaves the table as it is.
@@ -17,6 +20,8 @@ import re
 
 # Migration files run through exec() without __name__; log as the manager does.
 logger = logging.getLogger("app.classes.shared.migration")
+
+MIGRATION_NAME = "20261119_users_autoincrement"
 
 USER_TABLES = (
     "user_roles",
@@ -203,7 +208,18 @@ def _remove_orphans(database):
         )
 
 
+def _already_applied(database):
+    return (
+        database.execute_sql(
+            "SELECT 1 FROM migratehistory WHERE name = ?", (MIGRATION_NAME,)
+        ).fetchone()
+        is not None
+    )
+
+
 def migrate(_migrator, database, **kwargs):
+    if _already_applied(database):
+        return
     ddl = _users_ddl(database)
     if _has_autoincrement(ddl):
         return
