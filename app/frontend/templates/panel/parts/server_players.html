@@ -4,9 +4,9 @@
         <table class="table no-scroll">
             <thead class="thead">
                 <tr>
-                    <th scope="col-5">Player</th>
-                    <th scope="col-4">Status</th>
-                    <th scope="col-3">Actions</th>
+                    <th scope="col-5">{{ translate('serverPlayerManagement', 'player', data['lang']) }}</th>
+                    <th scope="col-4">{{ translate('dashboard', 'status', data['lang']) }}</th>
+                    <th scope="col-3">{{ translate('dashboard', 'actions', data['lang']) }}</th>
                 </tr>
             </thead>
             <!-- Rows are rendered client-side by renderPlayers() in details_stats.html,
@@ -22,22 +22,22 @@
         <table class="table no-scroll w-100">
             <thead class="thead">
                 <tr>
-                    <th scope="col">Player</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Reason</th>
-                    <th scope="col">Actions</th>
+                    <th scope="col">{{ translate('serverPlayerManagement', 'player', data['lang']) }}</th>
+                    <th scope="col">{{ translate('dashboard', 'status', data['lang']) }}</th>
+                    <th scope="col">{{ translate('serverPlayerManagement', 'reason', data['lang']) }}</th>
+                    <th scope="col">{{ translate('dashboard', 'actions', data['lang']) }}</th>
                 </tr>
             </thead>
             <tbody id="banned-body">
                 {% for player in data['banned_players'] %}
                 <tr data-player="{{ player['name'] }}" class="playerItem--">
                     <td><strong> {{ player['name'] }}</strong></td>
-                    <td>Banned on {{ player['banned_on'] }}</td>
-                    <td>Banned by : {{ player.get('source', '') }} <br />Reason : {{ player.get('reason', 'None') }}
+                    <td>{{ translate('serverPlayerManagement', 'bannedOn', data['lang']) }} {{ player['banned_on'] }}</td>
+                    <td>{{ translate('serverPlayerManagement', 'bannedBy', data['lang']) }}: {{ player.get('source', '') }} <br />{{ translate('serverPlayerManagement', 'reason', data['lang']) }}: {{ player.get('reason') or translate('serverPlayerManagement', 'noReason', data['lang']) }}
                     </td>
                     <td class="buttons">
                         <button onclick="unban_player(`{{ player.get('unban_target', player['name']) }}`, `{{ player['name'] }}`)" type="button"
-                            class="btn btn-danger">Unban</button>
+                            class="btn btn-danger">{{ translate('serverPlayerManagement', 'unban', data['lang']) }}</button>
                     </td>
                 </tr>
                 {% end %}
@@ -48,8 +48,8 @@
         <table class="table no-scroll">
             <thead class="thead ">
                 <tr>
-                    <th scope="col">Player</th>
-                    <th scope="col">Actions</th>
+                    <th scope="col">{{ translate('serverPlayerManagement', 'player', data['lang']) }}</th>
+                    <th scope="col">{{ translate('dashboard', 'actions', data['lang']) }}</th>
                 </tr>
             </thead>
             <tbody id="banned-body-mobile">
@@ -58,7 +58,7 @@
                     <td><strong> {{ player['name'] }}</strong></td>
                     <td class="buttons">
                         <button onclick="unban_player(`{{ player.get('unban_target', player['name']) }}`, `{{ player['name'] }}`)" type="button"
-                            class="btn btn-danger">Unban</button>
+                            class="btn btn-danger">{{ translate('serverPlayerManagement', 'unban', data['lang']) }}</button>
                     </td>
                 </tr>
                 {% end %}

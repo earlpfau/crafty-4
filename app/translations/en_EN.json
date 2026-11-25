@@ -667,10 +667,25 @@
         "zoomHint2": "Alternatively hold the shift key then click and drag the area you'd like to zoom in on."
     },
     "serverPlayerManagement": {
+        "ban": "Ban",
+        "bannedBy": "Banned by",
+        "bannedOn": "Banned on",
         "bannedPlayers": "Banned Players",
+        "deop": "De-OP",
+        "kick": "Kick",
+        "lastConnection": "Last connection",
         "loadingBannedPlayers": "Loading Banned Players",
+        "noReason": "No reason given",
+        "op": "OP",
+        "opAdd": "Add OP",
+        "opRemove": "Remove OP",
+        "player": "Player",
         "players": "Players",
-        "reasonPrompt": "Reason (optional)"
+        "reason": "Reason",
+        "reasonPrompt": "Reason (optional)",
+        "serverOffline": "Server is offline",
+        "unavailable": "Unavailable",
+        "unban": "Unban"
     },
     "serverScheduleConfig": {
         "backup": "Backup Server",
