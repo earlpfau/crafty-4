@@ -82,6 +82,18 @@
         "passkey_rp_name": "Passkey relying party name (displayed in authenticator prompts)",
         "silent_notif_fields": "User fields that log changes silently (no notification popup)"
     },
+    "contribute": {
+        "becomePatron": "Become a Patron",
+        "earlyAccess": "Ko-fi subscribers and Patrons also get early access to new software.",
+        "joinDiscord": "Join Discord",
+        "kofiAlt": "Support Crafty on Ko-fi",
+        "oneTime": "One Time Support",
+        "oneTimeBody": "Any donation is appreciated.",
+        "perks": "Ko-fi subscribers and Patrons get perks such as behind-the-scenes videos, posts, and updates.",
+        "recurring": "Recurring Support",
+        "volunteer": "Volunteer Your Time",
+        "volunteerBody": "Join the Crafty Discord to help others solve issues, write documentation, or translate Crafty into a new language. You're also welcome to just join the community."
+    },
     "credits": {
         "developmentTeam": "Development Team",
         "hugeDesc": "A huge",
