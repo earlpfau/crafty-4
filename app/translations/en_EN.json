@@ -670,7 +670,16 @@
         "unsavedChanges": "Are you sure you'd like to leave? You have unsaved changes."
     },
     "serverMetrics": {
+        "axisCountGb": "Players / GB",
+        "axisPercent": "Percent (%)",
+        "cpuPercent": "CPU (%)",
+        "customRange": "Custom Range",
+        "ramGb": "RAM (GB)",
+        "ramPercent": "RAM (%)",
         "resetZoom": "Reset Zoom",
+        "selectRange": "Select a time range",
+        "serverTimezone": "Server timezone",
+        "timePeriod": "Time Period",
         "zoomHint1": "To zoom on the graph hold your shift key then use your scroll wheel.",
         "zoomHint2": "Alternatively hold the shift key then click and drag the area you'd like to zoom in on."
     },
