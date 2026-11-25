@@ -36,6 +36,8 @@
         "getMFA": "Enable multi-factor authentication (MFA) to better protect your account. Without MFA, your account is more vulnerable to unauthorized access."
     },
     "configJson": {
+        "base_url": "Crafty's address for webhook links (host or IP, optional port, no https://)",
+        "general_user_log_access": "Allow non-superusers to download support logs",
         "trusted_proxies": "Trusted Proxy Addresses (List of strings separated by Commas) - (Leave blank to accepted headers from all)",
         "False": "False",
         "True": "True",
@@ -406,6 +408,8 @@
         "authFailed": "Authentication failed"
     },
     "panelConfig": {
+        "addPreset": "Add Preset",
+        "addTier": "Add Tier",
         "adminControls": "Admin Controls",
         "allowedServers": "Allowed Servers",
         "apply": "Apply",
@@ -425,6 +429,8 @@
         "newUser": "Add New User",
         "noMounts": "Show no Mounts on Dash",
         "pageTitle": "Panel Config",
+        "presetHours": "Hours",
+        "presetLabel": "Label",
         "role": "Role",
         "roleUsers": "Role Users",
         "roles": "Roles",
@@ -433,6 +439,8 @@
         "superAllServers": "Super User Access To All Servers",
         "superConfirm": "Proceed only if you want this user to have access to EVERYTHING (all user accounts, servers, panel settings, etc.). They can even revoke your superuser rights.",
         "superConfirmTitle": "Enable superuser? Are you sure?",
+        "tierMaxHours": "Max Hours",
+        "tierSampleRate": "Sample Every (points)",
         "title": "Crafty Configuration",
         "user": "User",
         "users": "Users"
