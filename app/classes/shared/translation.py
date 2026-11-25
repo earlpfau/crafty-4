@@ -16,6 +16,7 @@ class Translation:
         )
         self.cached_translation = None
         self.cached_translation_lang = None
+        self.reported_missing = set()
 
     def get_language_file(self, language: str):
         return os.path.join(self.translations_path, str(language) + ".json")
@@ -39,7 +40,21 @@ class Translation:
                 return "\n".join(translated_word)
         if error:
             return "Error while getting translation"
+        self.report_missing(page, word, language)
         return word
+
+    def report_missing(self, page, word, language):
+        # Quiet lookups fall back to the raw key, so warn once per key to make
+        # the gap visible without repeating it on every page render.
+        if (page, word, language) in self.reported_missing:
+            return
+        self.reported_missing.add((page, word, language))
+        message = (
+            f"Translation File Warning: word {word} does not exist on page "
+            f"{page} for lang {language}, showing the key instead"
+        )
+        logger.warning(message)
+        Console.warning(message)
 
     def translate_inner(self, page, word, language, error) -> t.Union[t.Any, None]:
         language_file = self.get_language_file(language)
