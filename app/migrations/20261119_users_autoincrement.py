@@ -11,6 +11,7 @@
 #
 # A failed migration stops Crafty from starting, so when the rebuild cannot be
 # done safely this logs a warning and leaves the table as it is.
+import datetime
 import logging
 import re
 
@@ -26,6 +27,18 @@ USER_TABLES = (
     "passkey_data",
     "passkey_challenges",
 )
+
+# Rows that predate their owner were left by a deleted user whose ID SQLite
+# already gave to a new account, so the orphan cleanup cannot see them.
+DATED_TABLES = (
+    ("passkey_data", "created_at"),
+    ("passkey_challenges", "created_at"),
+    ("api_keys", "created"),
+)
+# These carry no date, so they stay for an admin to review.
+UNDATED_TABLES = ("totp_data", "totp_recovery", "user_roles", "user_crafty")
+# add_user writes users.created as text; peewee writes DateTimeField values.
+DATE_FORMATS = ("%m/%d/%Y, %H:%M:%S", "%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S")
 
 # Accept the quoting and spacing a hand-edited schema may use, not only peewee's.
 _USER_ID = r'(?:"user_id"|`user_id`|\[user_id\]|(?<![\w"`\[])user_id(?![\w"`\]]))'
@@ -116,6 +129,66 @@ def _highest_seen_user_id(database):
     return highest
 
 
+def _parse_date(value):
+    if isinstance(value, datetime.datetime):
+        return value
+    if not isinstance(value, str):
+        return None
+    for date_format in DATE_FORMATS:
+        try:
+            return datetime.datetime.strptime(value.strip(), date_format)
+        except ValueError:
+            continue
+    return None
+
+
+def _rows_older_than(database, table, column, user_id, user_created):
+    rows = database.execute_sql(
+        f'SELECT rowid, "{column}" FROM "{table}" WHERE user_id = ?', (user_id,)
+    ).fetchall()
+    stale = []
+    for rowid, created in rows:
+        row_created = _parse_date(created)
+        if row_created is not None and row_created < user_created:
+            stale.append(rowid)
+    return stale
+
+
+def _remove_reused_id_rows(database):
+    users = database.execute_sql(
+        'SELECT user_id, username, created FROM "users"'
+    ).fetchall()
+    for user_id, username, created in users:
+        user_created = _parse_date(created)
+        if user_created is None:
+            continue
+        removed = []
+        for table, column in DATED_TABLES:
+            stale = _rows_older_than(database, table, column, user_id, user_created)
+            for rowid in stale:
+                database.execute_sql(f'DELETE FROM "{table}" WHERE rowid = ?', (rowid,))
+            if stale:
+                removed.append(f"{table}: {len(stale)}")
+        if not removed:
+            continue
+        review = [
+            table
+            for table in UNDATED_TABLES
+            if database.execute_sql(
+                f'SELECT 1 FROM "{table}" WHERE user_id = ? LIMIT 1', (user_id,)
+            ).fetchone()
+        ]
+        logger.warning(
+            "User %s (ID %s) reused a deleted user's ID. Removed rows older than "
+            "the account: %s. Review rows with no date that may belong to the "
+            "deleted user: %s.",
+            username,
+            user_id,
+            ", ".join(removed),
+            ", ".join(review) or "none",
+        )
+
+
 def _remove_orphans(database):
     for table in USER_TABLES:
         database.execute_sql(
@@ -137,6 +210,7 @@ def migrate(_migrator, database, **kwargs):
 
     # Read this before the cleanup below removes the orphaned rows.
     highest = _highest_seen_user_id(database)
+    _remove_reused_id_rows(database)
     _remove_orphans(database)
 
     new_ddl = _with_autoincrement(ddl)
