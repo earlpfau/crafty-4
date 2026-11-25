@@ -169,11 +169,15 @@ class Migrator(object):
         """
         for name, field in fields.items():
             model._meta.add_field(name, field)
-            self.operations.append(
-                self.migrator.add_column(
-                    model._meta.table_name, field.column_name, field
-                )
+            add_column = self.migrator.add_column(
+                model._meta.table_name, field.column_name, field
             )
+            if field.null:
+                self.operations.append(add_column)
+            else:
+                # Peewee adds a NOT NULL column as nullable, fills in the
+                # default, then calls add_not_null, which rebuilds the table.
+                self._append_rebuild(model._meta.table_name, add_column)
             if field.unique:
                 self.operations.append(
                     self.migrator.add_index(
