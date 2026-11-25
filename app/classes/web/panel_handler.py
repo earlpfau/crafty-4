@@ -997,7 +997,11 @@ class PanelHandler(BaseHandler):
             if superuser:
                 for user in self.controller.users.get_all_users():
                     if user.superuser:
-                        super_auth_servers = ["Super User Access To All Servers"]
+                        super_auth_servers = [
+                            self.helper.translation.translate(
+                                "panelConfig", "superAllServers", page_data["lang"]
+                            )
+                        ]
                         page_data["users"] = self.controller.users.get_all_users()
                         page_data["roles"] = self.controller.roles.get_all_roles()
                         page_data["auth-servers"][user.user_id] = super_auth_servers

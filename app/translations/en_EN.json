@@ -430,6 +430,7 @@
         "roles": "Roles",
         "save": "Save",
         "select": "Select",
+        "superAllServers": "Super User Access To All Servers",
         "superConfirm": "Proceed only if you want this user to have access to EVERYTHING (all user accounts, servers, panel settings, etc.). They can even revoke your superuser rights.",
         "superConfirmTitle": "Enable superuser? Are you sure?",
         "title": "Crafty Configuration",
