@@ -548,7 +548,7 @@
         "sendingRequest": "Sending your request...",
         "serverAutoStart": "Server Auto Start",
         "serverAutostartDelay": "Server Autostart Delay",
-        "serverAutostartDelayDesc": "Delay before auto-starting (If enabled below)",
+        "serverAutostartDelayDesc": "Seconds after Crafty starts to start this server (10-999; requires Server Auto Start)",
         "serverCrashDetection": "Server Crash Detection",
         "serverExecutable": "Server Executable",
         "serverExecutableDesc": "The executable file you call in your server execution command. This is the file we will update.",
