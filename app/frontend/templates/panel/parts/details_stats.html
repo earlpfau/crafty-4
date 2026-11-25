@@ -54,7 +54,8 @@
             <b>{{ translate('serverStats', 'description', data['lang']) }}:</b> <span id="input_motd"
               class="input_motd">{{ translate('serverStats', 'unableToConnect', data['lang']) }}</span> <br />
             {% end %}
-            <b>Server Type: <span class="text-info">{{data['server_stats']['server_type']}}</span></b>
+            <b>{{ translate('serverWizard', 'serverType', data['lang']) }}: <span class="text-info">{{
+                translate('serverTypes', data['server_stats']['server_type'], data['lang'], False) }}</span></b>
 
           </div>
         </div>
@@ -67,6 +68,15 @@
 <script src="/static/assets/vendors/moment/moment.min.js" type="text/javascript" charset="utf-8"></script>
 <script src="/static/assets/js/motd.js"></script>
 <script>
+  // Crafty language codes use "_" (en_EN); Intl wants a BCP 47 tag.
+  const UI_LOCALE = (() => {
+    try {
+      return Intl.getCanonicalLocales("{{ data['lang'] }}".replace('_', '-'))[0];
+    } catch (e) {
+      return 'en';
+    }
+  })();
+
   function durationToHumanizedString(duration) {
     duration._data.months += duration._data.years * 12;
     // 30.45833333333 = average month length, calculate with (31+28.5+31+30+31+30+31+31+30+31+30+31) / 12
@@ -88,22 +98,14 @@
       }
     }
 
-    output = Object.entries(obj)
-      .map(([type, num]) => {
-        // make them strings
-        returnData = num + ' ' + type;
-        // remove the s in the end if the data is -1 or 1
-        if (num == -1 || num == 1)
-          returnData = returnData.slice(0, -1)
-        return returnData;
-      })
-      .map((v, i, a) => // example input: [1,2,3], output: "1, 2 and 3"
-        v + (i !== a.length - 1
-          ? i !== a.length - 2
-            ? ', '
-            : ' and '
-          : '')).join('');
-    return output;
+    // Let the browser word and join the units in the viewer's language,
+    // e.g. "1 day, 2 hours, and 3 minutes" in English.
+    const parts = Object.entries(obj).map(([type, num]) =>
+      new Intl.NumberFormat(UI_LOCALE, {
+        style: 'unit', unit: type.slice(0, -1), unitDisplay: 'long'
+      }).format(num));
+    return new Intl.ListFormat(UI_LOCALE, { style: 'long', type: 'conjunction' })
+      .format(parts);
   }
 
   let uptime = document.querySelector('#uptime');

@@ -801,6 +801,13 @@
         "stopScroll": "Stop Auto Scrolling",
         "updating": "Updating..."
     },
+    "serverTypes": {
+        "hytale": "Hytale",
+        "minecraft-bedrock": "Minecraft Bedrock",
+        "minecraft-java": "Minecraft Java",
+        "N/A": "N/A",
+        "steam_cmd": "SteamCMD"
+    },
     "serverUpdate": {
         "monitorUpdate": "Alert On New Version",
         "newVersion": "New Version Available",
