@@ -94,6 +94,11 @@
         "volunteer": "Volunteer Your Time",
         "volunteerBody": "Join the Crafty Discord to help others solve issues, write documentation, or translate Crafty into a new language. You're also welcome to just join the community."
     },
+    "craftyPermissions": {
+        "ROLES_CONFIG": "Manage Roles",
+        "SERVER_CREATION": "Create Servers",
+        "USER_CONFIG": "Manage Users"
+    },
     "credits": {
         "developmentTeam": "Development Team",
         "hugeDesc": "A huge",
@@ -901,6 +906,12 @@
         "starting": "Crafty Is Starting...",
         "tasks": "Starting Tasks Scheduler"
     },
+    "themes": {
+        "dark": "Dark",
+        "default": "Default",
+        "light": "Light",
+        "ronald": "Ronald"
+    },
     "userConfig": {
         "apiKey": "API Keys",
         "auth": "Authorized? ",
@@ -927,6 +938,7 @@
         "leaveBlank": "To edit user without changing password leave it blank.",
         "manager": "Manager",
         "member": "Member?",
+        "noManager": "No manager",
         "notExist": "You cannot delete something that doesn't exist!",
         "pageTitle": "Edit User",
         "pageTitleNew": "Create User",

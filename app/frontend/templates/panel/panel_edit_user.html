@@ -95,14 +95,14 @@ data['lang']) }}{% end %}
                           }}<small class="text-muted ml-1"> - {{ translate('userConfig', 'userNameDesc', data['lang'])
                             }}</small> </label>
                         <input type="text" class="form-control" name="username" id="username" autocomplete="off"
-                          data-lpignore="true" value="{{ data['user']['username']  }}" placeholder="User Name">
+                          data-lpignore="true" value="{{ data['user']['username']  }}" placeholder="{{ translate('userConfig', 'userName', data['lang']) }}">
                       </div>
                       <div class="form-group">
                         <label class="form-label" for="password0">{{ translate('userConfig', 'password', data['lang'])
                           }}<small class="text-muted ml-1"> - {{ translate('userConfig', 'leaveBlank', data['lang']) }}
                           </small> </label>
                         <input type="password" class="form-control" name="password0" id="password0" value=""
-                          autocomplete="new-password" data-lpignore="true" placeholder="Password" form="dummy">
+                          autocomplete="new-password" data-lpignore="true" placeholder="{{ translate('userConfig', 'password', data['lang']) }}" form="dummy">
                         <span class="passwords-match" ,
                           data-content="{{ translate('panelConfig', 'match', data['lang']) }}" ,
                           data-placement="right"></span>
@@ -112,7 +112,7 @@ data['lang']) }}{% end %}
                           <small class="text-muted ml-1"> - {{ translate('userConfig', 'leaveBlank', data['lang'])
                             }}</small> </label>
                         <input type="password" class="form-control" name="password1" id="password1" value=""
-                          autocomplete="new-password" data-lpignore="true" placeholder="Repeat Password" form="dummy">
+                          autocomplete="new-password" data-lpignore="true" placeholder="{{ translate('userConfig', 'repeat', data['lang']) }}" form="dummy">
                         <span class="passwords-match" ,
                           data-content="{{ translate('panelConfig', 'match', data['lang']) }}" ,
                           data-placement="right"></span>
@@ -123,7 +123,7 @@ data['lang']) }}{% end %}
                           }}<small class="text-muted ml-1"> - {{ translate('userConfig', 'userNameDesc', data['lang'])
                             }}</small> </label>
                         <input type="text" class="form-control" name="username" id="username" autocomplete="off"
-                          data-lpignore="true" value="{{ data['user']['username']  }}" placeholder="User Name" disabled>
+                          data-lpignore="true" value="{{ data['user']['username']  }}" placeholder="{{ translate('userConfig', 'userName', data['lang']) }}" disabled>
                       </div>
                       {% end %}
                       <div class="form-group">
@@ -131,7 +131,7 @@ data['lang']) }}{% end %}
                           }}<small class="text-muted ml-1"> - {{ translate('userConfig', 'gravDesc', data['lang'])
                             }}</small> </label>
                         <input type="email" class="form-control" name="email" id="email" autocomplete="off"
-                          data-lpignore="true" value="{{ data['user']['email'] }}" placeholder="Gravatar Email">
+                          data-lpignore="true" value="{{ data['user']['email'] }}" placeholder="{{ translate('userConfig', 'gravEmail', data['lang']) }}">
                       </div>
                       <div class="form-group">
                         <label class="form-label" for="language">{{ translate('userConfig', 'userLang', data['lang'])
@@ -152,10 +152,10 @@ data['lang']) }}{% end %}
                           }}</label>
                         <select class="form-select form-control form-control-lg select-css" id="theme"
                           name="theme" form="user_form">
-                          <option value="{{data['user'].get('theme', 'default')}}">{{data['user'].get('theme', 'default')}}</option>
+                          <option value="{{data['user'].get('theme', 'default')}}">{{ translate('themes', data['user'].get('theme', 'default'), data['lang'], False) }}</option>
                           {% for theme in data['themes'] %}
                           {% if theme != data['user'].get('theme', 'default') %}
-                          <option value="{{theme}}">{{theme}}</option>
+                          <option value="{{theme}}">{{ translate('themes', theme, data['lang'], False) }}</option>
                           {% end %}
                           {% end %}
                         </select>
@@ -171,7 +171,7 @@ data['lang']) }}{% end %}
                           <option value='{{data["manager"]["user_id"]}}'>{{ data["manager"]["username"]
                             }}</option>
                           {% end %}
-                          <option value="">None</option>
+                          <option value="">{{ translate('userConfig', 'noManager', data['lang']) }}</option>
                           {% for user in data['users'] %}
                           {% if user.username != data['user']['username'] and user.user_id != data['manager']['user_id']
                           %}
@@ -256,7 +256,7 @@ data['lang']) }}{% end %}
                             <tbody>
                               {% for permission in data['permissions_all'] %}
                               <tr>
-                                <td>{{ permission.name }}</td>
+                                <td>{{ translate('craftyPermissions', permission.name, data['lang'], False) }}</td>
                                 <td>
                                   {% if permission in data['permissions_list'] %}
                                   <input type="checkbox" class="form-check-input perm-name" id="permission_{{ permission.name }}"
