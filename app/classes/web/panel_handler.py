@@ -1446,9 +1446,6 @@ class PanelHandler(BaseHandler):
             page_data["backup_config"] = self.controller.management.get_backup_config(
                 backup_id
             )
-            page_data["backups"] = self.controller.management.get_backups_by_server(
-                server_id, model=True
-            )
             exclusions = []
             page_data["backing_up"] = self.controller.servers.get_server_instance_by_id(
                 server_id

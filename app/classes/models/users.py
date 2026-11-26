@@ -394,7 +394,7 @@ class HelperUsers:
 
     @staticmethod
     def get_users_from_role(role_id):
-        return UserRoles.select().where(UserRoles.role_id == role_id).execute()
+        return list(UserRoles.select().where(UserRoles.role_id == role_id))
 
     # **********************************************************************************
     #                                   ApiKeys Methods
@@ -402,7 +402,7 @@ class HelperUsers:
 
     @staticmethod
     def get_user_api_keys(user_id: str):
-        return ApiKeys.select().where(ApiKeys.user_id == user_id).execute()
+        return list(ApiKeys.select().where(ApiKeys.user_id == user_id))
 
     @staticmethod
     def get_user_api_key(key_id: str) -> ApiKeys:
