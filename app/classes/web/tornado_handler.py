@@ -162,6 +162,7 @@ class Webserver:
             login_url="/login",
             default_handler_class=PublicHandler,
             static_handler_class=CustomStaticHandler,
+            static_handler_args={"project_root": self.helper.root_dir},
             serve_traceback=debug_errors,
         )
         self.https_server = tornado.httpserver.HTTPServer(app, ssl_options=cert_objects)

@@ -434,6 +434,8 @@ if __name__ == "__main__":
     import_helper = ImportHelpers(helper, file_helper)
     controller = Controller(database, helper, file_helper, import_helper)
     controller.set_project_root(APPLICATION_PATH)
+    controller.move_legacy_custom_images()
+    controller.reset_missing_custom_images()
     controller.first_login = first_login
     tasks_manager = TasksManager(helper, controller, file_helper)
     import3 = Import3(helper, controller)

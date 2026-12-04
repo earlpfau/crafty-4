@@ -2,6 +2,13 @@ import logging
 import os
 from pathlib import Path
 
+from app.classes.helpers.custom_assets import (
+    EMBED,
+    LOGIN,
+    LOGO_FULL,
+    LOGO_SQUARE,
+    custom_asset_dir,
+)
 from app.classes.web.routes.api.crafty.upload.index import ApiFilesUploadHandler
 
 logger = logging.getLogger(__name__)
@@ -17,17 +24,11 @@ IMAGE_MIME_TYPES = [
     "image/webp",
 ]
 
-CUSTOM_GRAPHICS = "app/frontend/static/assets/images/auth/custom"
-EMBED_GRAPHICS = "app/frontend/static/assets/images/embed"
-LOGO_FULL_GRAPHICS = "app/frontend/static/assets/images/logos/full"
-LOGO_SQUARE_GRAPHICS = "app/frontend/static/assets/images/logos/square"
-
 
 class APICraftyCustomizeUpload(ApiFilesUploadHandler):
-    # Destination for this handler's uploads, relative to the project root.
-    # Subclasses point the same superuser-only image upload flow at their own
-    # directory by overriding this.
-    upload_subdir = CUSTOM_GRAPHICS
+    # Custom asset folder this handler uploads into. Subclasses point the same
+    # superuser-only image upload flow at their own folder by overriding this.
+    asset_kind = LOGIN
     image_upload = True
     invalid_type_key = "invalidImageType"
 
@@ -106,9 +107,13 @@ class APICraftyCustomizeUpload(ApiFilesUploadHandler):
         raise PermissionError()
 
     def _check_traversal(self):
-        self.upload_dir = Path(self.controller.project_root, self.upload_subdir)
+        self.upload_dir = Path(
+            custom_asset_dir(self.controller.project_root, self.asset_kind)
+        )
+        # The disk space check needs the folder, which a fresh install lacks.
+        self.upload_dir.mkdir(parents=True, exist_ok=True)
         self.helper.validate_traversal(
-            Path(self.controller.project_root, self.upload_subdir).resolve(),
+            self.upload_dir.resolve(),
             Path(self.upload_dir, self.filename).resolve(),
         )
 
@@ -120,16 +125,16 @@ class APICraftyEmbedUpload(APICraftyCustomizeUpload):
     of the login customization upload, but writes to its own directory.
     """
 
-    upload_subdir = EMBED_GRAPHICS
+    asset_kind = EMBED
 
 
 class APICraftyLogoFullUpload(APICraftyCustomizeUpload):
     """Uploads images used as the site's full (wide) brand logo."""
 
-    upload_subdir = LOGO_FULL_GRAPHICS
+    asset_kind = LOGO_FULL
 
 
 class APICraftyLogoSquareUpload(APICraftyCustomizeUpload):
     """Uploads images used as the site's square brand logo."""
 
-    upload_subdir = LOGO_SQUARE_GRAPHICS
+    asset_kind = LOGO_SQUARE

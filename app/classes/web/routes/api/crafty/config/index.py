@@ -3,6 +3,13 @@ import json
 from jsonschema import ValidationError, validate
 import orjson
 from playhouse.shortcuts import model_to_dict
+from app.classes.helpers.custom_assets import (
+    EMBED,
+    LOGIN,
+    LOGO_FULL,
+    LOGO_SQUARE,
+    custom_asset_dir,
+)
 from app.classes.helpers.file_helpers import FileHelpers
 from app.classes.web.base_api_handler import BaseApiHandler
 
@@ -412,16 +419,8 @@ class ApiCraftyCustomizeIndexHandler(BaseApiHandler):
                     "error_data": str(e),
                 },
             )
-        if not self.reject_traversal(
-            os.path.join(
-                self.controller.project_root,
-                "app/frontend/static/assets/images/auth/",
-            ),
-            os.path.join(
-                self.controller.project_root,
-                f"app/frontend/static/assets/images/auth/{data['photo']}",
-            ),
-        ):
+        login_dir = custom_asset_dir(self.controller.project_root, LOGIN)
+        if not self.reject_traversal(login_dir, os.path.join(login_dir, data["photo"])):
             return None
         self.controller.management.add_to_audit_log(
             user["user_id"],
@@ -469,21 +468,8 @@ class ApiCraftyCustomizeIndexHandler(BaseApiHandler):
                     "error_data": str(e),
                 },
             )
-        if not self.reject_traversal(
-            os.path.join(
-                self.controller.project_root,
-                "app",
-                "frontend",
-                "/static/assets/images/auth/",
-            ),
-            os.path.join(
-                self.controller.project_root,
-                "app",
-                "frontend",
-                "/static/assets/images/auth/",
-                data["photo"],
-            ),
-        ):
+        login_dir = custom_asset_dir(self.controller.project_root, LOGIN)
+        if not self.reject_traversal(login_dir, os.path.join(login_dir, data["photo"])):
             return None
         if data["photo"] == DEFAULT_PHOTO:
             return self.finish_json(
@@ -494,12 +480,7 @@ class ApiCraftyCustomizeIndexHandler(BaseApiHandler):
                     "error_data": "CANNOT DELETE DEFAULT",
                 },
             )
-        FileHelpers.del_file(
-            os.path.join(
-                self.controller.project_root,
-                f"app/frontend/static/assets/images/auth/custom/{data['photo']}",
-            )
-        )
+        FileHelpers.del_file(os.path.join(login_dir, data["photo"]))
         current = self.controller.cached_login
         split = current.split("/")
         if len(split) == 1:
@@ -554,16 +535,11 @@ class ApiCraftyEmbedIndexHandler(BaseApiHandler):
                 },
             )
 
-        folder = "app/frontend/static/assets/images/embed"
-        if not self.reject_traversal(
-            os.path.join(self.controller.project_root, folder),
-            os.path.join(self.controller.project_root, folder, filename),
-        ):
+        folder = custom_asset_dir(self.controller.project_root, EMBED)
+        if not self.reject_traversal(folder, os.path.join(folder, filename)):
             return
 
-        FileHelpers.del_file(
-            os.path.join(self.controller.project_root, folder, filename)
-        )
+        FileHelpers.del_file(os.path.join(folder, filename))
         if self.controller.management.get_embed_settings()["image"] == filename:
             self.controller.management.set_embed_settings({"og_image": ""})
         self.controller.management.add_to_audit_log(
@@ -590,17 +566,14 @@ class ApiCraftyLogosIndexHandler(BaseApiHandler):
 
         # Reject path traversal for any non-empty filename.
         folders = {
-            "logo_full": "app/frontend/static/assets/images/logos/full",
-            "logo_square": "app/frontend/static/assets/images/logos/square",
+            "logo_full": custom_asset_dir(self.controller.project_root, LOGO_FULL),
+            "logo_square": custom_asset_dir(self.controller.project_root, LOGO_SQUARE),
         }
         for key, folder in folders.items():
             filename = data.get(key)
             if not filename:
                 continue
-            if not self.reject_traversal(
-                os.path.join(self.controller.project_root, folder),
-                os.path.join(self.controller.project_root, folder, filename),
-            ):
+            if not self.reject_traversal(folder, os.path.join(folder, filename)):
                 return
 
         self.controller.management.set_brand_settings(data)
@@ -625,8 +598,8 @@ class ApiCraftyLogosIndexHandler(BaseApiHandler):
             return
 
         folders = {
-            "logo_full": "app/frontend/static/assets/images/logos/full",
-            "logo_square": "app/frontend/static/assets/images/logos/square",
+            "logo_full": custom_asset_dir(self.controller.project_root, LOGO_FULL),
+            "logo_square": custom_asset_dir(self.controller.project_root, LOGO_SQUARE),
         }
         current = self.controller.management.get_brand_settings()
         # Map the request key (logo_full/logo_square) to its brand column (full/square)
@@ -635,14 +608,9 @@ class ApiCraftyLogosIndexHandler(BaseApiHandler):
             filename = data.get(key)
             if not filename:
                 continue
-            if not self.reject_traversal(
-                os.path.join(self.controller.project_root, folder),
-                os.path.join(self.controller.project_root, folder, filename),
-            ):
+            if not self.reject_traversal(folder, os.path.join(folder, filename)):
                 return
-            FileHelpers.del_file(
-                os.path.join(self.controller.project_root, folder, filename)
-            )
+            FileHelpers.del_file(os.path.join(folder, filename))
             if current[kinds[key]] == filename:
                 self.controller.management.set_brand_settings({key: ""})
 
