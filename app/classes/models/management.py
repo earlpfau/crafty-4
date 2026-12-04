@@ -398,30 +398,30 @@ class HelpersManagement:
 
     @staticmethod
     def get_schedules_by_server(server_id):
-        return Schedules.select().where(Schedules.server_id == server_id).execute()
+        return list(Schedules.select().where(Schedules.server_id == server_id))
 
     @staticmethod
     def get_child_schedules_by_server(schedule_id, server_id):
-        return (
-            Schedules.select()
-            .where(Schedules.server_id == server_id, Schedules.parent == schedule_id)
-            .execute()
+        return list(
+            Schedules.select().where(
+                Schedules.server_id == server_id, Schedules.parent == schedule_id
+            )
         )
 
     @staticmethod
     def get_child_schedules(schedule_id):
-        return Schedules.select().where(Schedules.parent == schedule_id)
+        return list(Schedules.select().where(Schedules.parent == schedule_id))
 
     @staticmethod
     def get_schedules_all():
-        return Schedules.select().execute()
+        return list(Schedules.select())
 
     @staticmethod
     def get_schedules_enabled():
-        return (
-            Schedules.select()
-            .where(Schedules.enabled == True)  # pylint: disable=singleton-comparison
-            .execute()
+        return list(
+            Schedules.select().where(
+                Schedules.enabled == True  # pylint: disable=singleton-comparison
+            )
         )
 
     # **********************************************************************************
@@ -454,7 +454,7 @@ class HelpersManagement:
                     "backup_type": backup.backup_type,
                 }
         else:
-            data = Backups.select().where(Backups.server_id == server_id).execute()
+            data = list(Backups.select().where(Backups.server_id == server_id))
         return data
 
     @staticmethod
@@ -573,7 +573,7 @@ class HelpersWebhooks:
                     "enabled": webhook.enabled,
                 }
         else:
-            data = Webhooks.select().where(Webhooks.server_id == server_id).execute()
+            data = list(Webhooks.select().where(Webhooks.server_id == server_id))
         return data
 
     @staticmethod
