@@ -66,6 +66,11 @@ class HelperTOTP:
         )
         return totp_id
 
+    @staticmethod
+    def remove_user_totp(user_id):
+        TOTPData.delete().where(TOTPData.user == user_id).execute()
+        TOTPRecovery.delete().where(TOTPRecovery.user == user_id).execute()
+
     def delete_totp_entry(self, totp_id: str, user_id: int) -> int:
         """Delete a TOTP method, but only if it belongs to the given user.
 
