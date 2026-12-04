@@ -212,6 +212,12 @@ config_json_schema = {
             "items": {"type": "string"},
             "error": "typeList",
         },
+        "client_ip_header": {
+            "type": "string",
+            "enum": ["X-Forwarded-For", "X-Real-IP"],
+            "error": "enumErr",
+            "fill": True,
+        },
         "max_image_upload_size_mb": {
             "type": "integer",
             "minimum": 1,

@@ -171,6 +171,12 @@
                     <button type="button" class="btn btn-sm btn-success" id="add-tier"><i class="ph-bold ph-plus"></i>
                       Add Tier</button>
                   </div>
+                  {% elif item[0] == 'client_ip_header' %}
+                  <select name="{{item[0]}}" id="{{item[0]}}" class="form-control">
+                    {% for header in ['X-Forwarded-For', 'X-Real-IP'] %}
+                    <option value="{{header}}" {% if header == item[1] %}selected{% end %}>{{header}}</option>
+                    {% end %}
+                  </select>
                   {% elif isinstance(item[1], list) %}
                   <textarea id="{{item[0]}}" value="{{','.join(item[1])}}" type="text" name="{{item[0]}}"
                     class="form-control list">{{','.join(item[1])}}</textarea>

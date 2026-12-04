@@ -1,11 +1,11 @@
 import json
 import logging
 import asyncio
-import ipaddress
 from urllib.parse import parse_qsl
 import tornado.websocket
 
 from app.classes.shared.main_controller import Controller
+from app.classes.web.client_ip import FORWARDED_FOR, resolve_client_ip
 from app.classes.helpers.helpers import Helpers
 from app.classes.shared.websocket_manager import WebSocketManager
 
@@ -36,36 +36,18 @@ class WebSocketHandler(tornado.websocket.WebSocketHandler):
         self.io_loop = tornado.ioloop.IOLoop.current()
 
     def get_remote_ip(self) -> str:
-        """Returns IP address of the remote request or headers. Validates header are
-        coming from trusted proxies set in the config.json file. Ensures address
-        is a valid IPv4 or v6 address
+        """Resolve the requester's IP using the trusted_proxies setting.
 
         Returns:
-            str: IPv4 or IPv6 address of remote request.
+            str: Resolved client IP address.
         """
-        trusted = list(self.helper.get_setting("trusted_proxies")) or []
-        remote_ip = None
-        header_ip = None
-
-        if (
-            not trusted or self.request.remote_ip in trusted
-        ):  # Allow any headers if trusted is empty
-            # for backward compatability.
-            # Extract header value, taking first IP if X-Forwarded-For is a chain
-            raw_header = (
-                self.request.headers.get("X-Real-IP")
-                or self.request.headers.get("X-Forwarded-For")
-                or self.request.remote_ip
-            )
-            if raw_header:
-                header_ip = raw_header.split(",")[0].strip()
-        else:
-            # If proxy address is not in trusted we'll just ignore the headers
-            remote_ip = self.request.remote_ip
-        try:
-            return str(ipaddress.ip_address((remote_ip or header_ip)))
-        except ValueError:
-            return "0.0.0.0"
+        settings = self.helper.get_all_settings()
+        return resolve_client_ip(
+            self.request.remote_ip,
+            self.request.headers,
+            settings.get("trusted_proxies", []),
+            settings.get("client_ip_header", FORWARDED_FOR),
+        )
 
     # pylint: disable=arguments-differ
     def open(self):
