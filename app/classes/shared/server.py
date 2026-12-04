@@ -311,7 +311,7 @@ class ServerInstance:
         self.server_scheduler.start()
         self.dir_scheduler.start()
         self.start_dir_calc_task()
-        self.is_backingup = False
+        self.is_backing_up = False
         # Reset crash and update at initialization
         self.stats_helper.server_crash_reset()
         self.stats_helper.set_update(False)
@@ -1000,7 +1000,7 @@ class ServerInstance:
         )
 
     def restart_threaded_server(self, user_id):
-        if self.is_backingup:
+        if self.is_backing_up:
             logger.info(
                 "Restart command detected. Supressing - server has"
                 " backup shutdown enabled and server is currently backing up."
@@ -1289,6 +1289,9 @@ class ServerInstance:
                     "backup_status": last_backup_status,
                     "backup_error": reason,
                 }
+
+        self.is_backing_up = True
+
         if conf["before"]:
             logger.debug(
                 "Found running server and send command option. Sending command"
@@ -1299,6 +1302,9 @@ class ServerInstance:
         backup_name, backup_size = self.backup_mgr.backup_starter(conf, self)
         if conf["after"]:
             self.send_command(conf["after"])
+
+        self.is_backing_up = False
+
         if conf["shutdown"] and self.was_running:
             logger.info(
                 "Backup complete. User had shutdown preference. Starting server."
@@ -1549,8 +1555,11 @@ class ServerInstance:
                 f"Sending shutdown command"
             )
             self.stop_threaded_server()
+
+        self.updating = True
         pre_success = self._pre_update_checks(was_started)
         if not pre_success:
+            self.updating = False
             return
         current_executable = Path(
             Helpers.get_os_understandable_path(self.settings["path"]),
@@ -1576,6 +1585,7 @@ class ServerInstance:
                     self.settings["path"], self.server_id
                 )
         self._after_update(downloaded, was_started, failure_key)
+        self.updating = False
 
     def start_dir_calc_task(self):
         server_dt = HelperServers.get_server_data_by_id(self.server_id)
