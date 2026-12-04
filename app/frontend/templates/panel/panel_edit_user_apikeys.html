@@ -82,7 +82,7 @@
                                                     {% for apikey in data['api_keys'] %}
                                                     <tr>
                                                         <!--<td>{-{ apikey.token_id }-}</td>-->
-                                                        <td>{{ apikey.name }}</td>
+                                                        <td class="api-key-name">{{ apikey.name }}</td>
                                                         <td>{{ apikey.created.strftime('%d/%m/%Y %H:%M:%S') }}</td>
                                                         <td>
                                                             {% if apikey.full_access %}
@@ -218,9 +218,28 @@
         return r ? r[1] : undefined;
     }
     const userId = new URLSearchParams(document.location.search).get('id')
+    const NAME_EXISTS = "{{ translate('apiKeys', 'nameExists', data['lang']) }}";
+    const ERROR_TITLE = "{{ translate('error', 'error', data['lang']) }}";
     $(document).ready(function () {
+        // Block names this user already has, so the server never has to reject one.
+        const nameInput = document.getElementById("name");
+        const existingKeyNames = new Set(
+            $(".api-key-name").map(function () { return this.textContent; }).get()
+        );
+        function checkKeyName() {
+            nameInput.setCustomValidity(
+                existingKeyNames.has(nameInput.value) ? NAME_EXISTS : ""
+            );
+        }
+        $(nameInput).on("input", checkKeyName);
         $("#user_api_form").on("submit", async function (e) {
             e.preventDefault();
+            // Browsers can restore the field after reload without an input
+            // event, so check again here before sending.
+            checkKeyName();
+            if (!nameInput.reportValidity()) {
+                return;
+            }
             const token = getCookie("_xsrf")
             let apiForm = document.getElementById("user_api_form");
 
@@ -279,7 +298,7 @@
             } else {
 
                 bootbox.alert({
-                    title: responseData.error,
+                    title: ERROR_TITLE,
                     message: responseData.error_data
                 });
             }

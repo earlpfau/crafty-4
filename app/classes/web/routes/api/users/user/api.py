@@ -2,6 +2,7 @@ import json
 import logging
 
 from jsonschema import ValidationError, validate
+from peewee import IntegrityError
 from app.classes.web.base_api_handler import BaseApiHandler
 
 logger = logging.getLogger(__name__)
@@ -163,13 +164,23 @@ class ApiUsersUserKeyHandler(BaseApiHandler):
                 },
             )
 
-        key_id = self.controller.users.add_user_api_key(
-            data["name"],
-            user_id,
-            data["full_access"],
-            data["server_permissions_mask"],
-            data["crafty_permissions_mask"],
-        )
+        try:
+            key_id = self.controller.users.add_user_api_key(
+                data["name"],
+                user_id,
+                data["full_access"],
+                data["server_permissions_mask"],
+                data["crafty_permissions_mask"],
+            )
+        except IntegrityError:
+            return self.finish_json(
+                400,
+                {
+                    "status": "error",
+                    "error": "API_KEY_NAME_EXISTS",
+                    "error_data": "Please choose a different API key name",
+                },
+            )
 
         self.controller.management.add_to_audit_log(
             auth_data[4]["user_id"],

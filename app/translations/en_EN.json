@@ -24,6 +24,7 @@
         "getToken": "Get A Token",
         "name": "Name",
         "nameDesc": "What would you like to call this API token? ",
+        "nameExists": "Please choose a different API key name",
         "no": "No",
         "pageTitle": "Edit User API Keys",
         "permName": "Permission Name",

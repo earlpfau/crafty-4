@@ -69,7 +69,7 @@ PUBLIC_USER_ATTRS: t.Final = [
 # **********************************************************************************
 class ApiKeys(BaseModel):
     token_id = AutoField()
-    name = CharField(default="", unique=True, index=True)
+    name = CharField(default="")
     created = DateTimeField(default=datetime.datetime.now)
     user_id = ForeignKeyField(Users, backref="api_token", index=True)
     server_permissions = CharField(default="00000000")
@@ -78,6 +78,7 @@ class ApiKeys(BaseModel):
 
     class Meta:
         table_name = "api_keys"
+        indexes = ((("user_id", "name"), True),)
 
 
 # **********************************************************************************
