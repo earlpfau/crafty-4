@@ -917,7 +917,7 @@
     $(".kill_button").click(function () {
       server_id = $(this).attr("data-id");
       bootbox.confirm({
-        message: "This will kill the server process and all it's subprocesses. Killing a process can potentially corrupt files. Only do this in extreme circumstances. Are you sure you would like to continue?",
+        message: {% raw json_encode(translate('dashboard', 'killConfirm', data['lang'])) %},
         buttons: {
           confirm: {
             label: '{% raw translate("dashboard", "kill", data["lang"]) %}',
@@ -933,7 +933,7 @@
             send_command(server_id, "kill_server");
             let dialog = bootbox.dialog({
               title: '{% raw translate("dashboard", "killing", data["lang"]) %}',
-              message: '<p><i class="ph ph-spinner-gap ph-spin"></i> Loading...</p>'
+              message: '<p><i class="ph ph-spinner-gap ph-spin"></i> {{ translate("dashboard", "loading", data["lang"]) }}</p>'
             });
           }
         }

@@ -60,6 +60,13 @@
 {% block js %}
 <script>
   const serverId = new URLSearchParams(document.location.search).get('id')
+  const BAN_TEXT = {
+    unban: {% raw json_encode(translate('serverPlayerManagement', 'unban', data['lang'])) %},
+    bannedOn: {% raw json_encode(translate('serverPlayerManagement', 'bannedOn', data['lang'])) %},
+    bannedBy: {% raw json_encode(translate('serverPlayerManagement', 'bannedBy', data['lang'])) %},
+    reason: {% raw json_encode(translate('serverPlayerManagement', 'reason', data['lang'])) %},
+    noReason: {% raw json_encode(translate('serverPlayerManagement', 'noReason', data['lang'])) %},
+  };
 
   //used to get cookies from browser - this is part of tornados xsrf protection - it's for extra security
   function getCookie(name) {
@@ -111,20 +118,20 @@
   // nodes so player names and reasons can't break out of the markup.
   function add_banned_row(player, reason) {
     remove_banned_rows(player);
-    const reasonText = reason || 'None';
+    const reasonText = reason || BAN_TEXT.noReason;
     const bannedOn = moment().format('YYYY/MM/DD HH:mm:ss');
     const unbanButton = () => $('<button>', {
-      type: 'button', class: 'btn btn-danger', text: 'Unban'
+      type: 'button', class: 'btn btn-danger', text: BAN_TEXT.unban
     }).on('click', () => unban_player(player));
 
     $('#banned-body').append(
       $('<tr>', { class: 'playerItem--', 'data-player': player }).append(
         $('<td>').append($('<strong>').text(' ' + player)),
-        $('<td>').text('Banned on ' + bannedOn),
+        $('<td>').text(BAN_TEXT.bannedOn + ' ' + bannedOn),
         $('<td>').append(
-          document.createTextNode('Banned by :  '),
+          document.createTextNode(BAN_TEXT.bannedBy + ':  '),
           $('<br>'),
-          document.createTextNode('Reason : ' + reasonText)
+          document.createTextNode(BAN_TEXT.reason + ': ' + reasonText)
         ),
         $('<td>', { class: 'buttons' }).append(unbanButton())
       )

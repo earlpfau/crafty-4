@@ -42,8 +42,7 @@
           <div class="row page-title-header">
             <div class="col-12">
               <div class="page-header">
-                <!-- TODO: Translate the following -->
-                <h4 class="page-title">Config.json</h4>
+                <h4 class="page-title">{{ translate('panelConfig', 'json', data['lang']) }}</h4>
               </div>
             </div>
 
@@ -125,8 +124,8 @@
                     <table class="table table-sm" id="presets-table">
                       <thead>
                         <tr>
-                          <th>Hours</th>
-                          <th>Label</th>
+                          <th>{{ translate('panelConfig', 'presetHours', data['lang']) }}</th>
+                          <th>{{ translate('panelConfig', 'presetLabel', data['lang']) }}</th>
                           <th></th>
                         </tr>
                       </thead>
@@ -143,15 +142,15 @@
                       </tbody>
                     </table>
                     <button type="button" class="btn btn-sm btn-success" id="add-preset"><i class="ph-bold ph-plus"></i>
-                      Add Preset</button>
+                      {{ translate('panelConfig', 'addPreset', data['lang']) }}</button>
                   </div>
                   {% elif item[0] == 'sampling_tiers' %}
                   <div id="sampling-tiers-editor">
                     <table class="table table-sm" id="sampling-tiers-table">
                       <thead>
                         <tr>
-                          <th>Max Hours</th>
-                          <th>Sample Rate</th>
+                          <th>{{ translate('panelConfig', 'tierMaxHours', data['lang']) }}</th>
+                          <th>{{ translate('panelConfig', 'tierSampleRate', data['lang']) }}</th>
                           <th></th>
                         </tr>
                       </thead>
@@ -169,7 +168,7 @@
                       </tbody>
                     </table>
                     <button type="button" class="btn btn-sm btn-success" id="add-tier"><i class="ph-bold ph-plus"></i>
-                      Add Tier</button>
+                      {{ translate('panelConfig', 'addTier', data['lang']) }}</button>
                   </div>
                   {% elif isinstance(item[1], list) %}
                   <textarea id="{{item[0]}}" value="{{','.join(item[1])}}" type="text" name="{{item[0]}}"

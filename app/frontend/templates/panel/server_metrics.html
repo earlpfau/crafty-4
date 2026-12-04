@@ -44,10 +44,10 @@
           <!-- Time Range Selector -->
           <div class="col-12 col-md-8 col-lg-6">
             <div class="form-group">
-              <label for="date-range">Time Period</label>
-              <input type="text" class="form-control" id="date-range" inputmode="none" placeholder="Select time range...">
+              <label for="date-range">{{ translate('serverMetrics', 'timePeriod', data['lang']) }}</label>
+              <input type="text" class="form-control" id="date-range" inputmode="none" placeholder="{{ translate('serverMetrics', 'selectRange', data['lang']) }}">
               <small class="form-text text-muted">
-                Server timezone (UTC{% if utc_offset >= 0 %}+{% end %}{{ utc_offset }})
+                {{ translate('serverMetrics', 'serverTimezone', data['lang']) }} (UTC{% if utc_offset >= 0 %}+{% end %}{{ utc_offset }})
               </small>
             </div>
           </div>
@@ -318,7 +318,9 @@
     locale: {
       format: 'YYYY-MM-DD HH:mm',
       separator: ' - ',
-      customRangeLabel: 'Custom Range',
+      customRangeLabel: {% raw json_encode(translate('serverMetrics', 'customRange', data['lang'])) %},
+      applyLabel: {% raw json_encode(translate('panelConfig', 'apply', data['lang'])) %},
+      cancelLabel: {% raw json_encode(translate('panelConfig', 'cancel', data['lang'])) %},
     },
     opens: 'right',
     drops: 'auto',
@@ -430,7 +432,7 @@
     data: {
       datasets: [
         {
-          label: "CPU %",
+          label: {% raw json_encode(translate('serverMetrics', 'cpuPercent', data['lang'])) %},
           data: cpuData,
           borderColor: 'rgba(255, 175, 0, .7)',
           borderWidth: 2,
@@ -439,7 +441,7 @@
           yAxisID: 'y-left',
         },
         {
-          label: "RAM %",
+          label: {% raw json_encode(translate('serverMetrics', 'ramPercent', data['lang'])) %},
           data: ramPercentData,
           borderColor: 'rgba(33, 150, 243, .8)',
           borderWidth: 2,
@@ -448,7 +450,8 @@
           yAxisID: 'y-left',
         },
         {
-          label: "RAM GB",
+          label: {% raw json_encode(translate('serverMetrics', 'ramGb', data['lang'])) %},
+          metric: "ramGb",
           data: ramGbData,
           borderColor: 'rgba(0, 188, 212, .9)',
           borderWidth: 2,
@@ -457,7 +460,8 @@
           yAxisID: 'y-right',
         },
         {
-          label: "Players",
+          label: {% raw json_encode(translate('serverStats', 'players', data['lang'])) %},
+          metric: "players",
           data: playerData,
           borderColor: 'rgba(136, 98, 224, .7)',
           borderWidth: 2,
@@ -515,9 +519,9 @@
               if (label) label += ': ';
 
               // Format based on metric type
-              if (context.dataset.label === 'RAM GB') {
+              if (context.dataset.metric === 'ramGb') {
                 label += parseFloat(context.parsed.y).toFixed(2) + ' GB';
-              } else if (context.dataset.label === 'Players') {
+              } else if (context.dataset.metric === 'players') {
                 label += Math.round(context.parsed.y);
               } else {
                 label += context.parsed.y.toFixed(1) + '%';
@@ -535,7 +539,7 @@
           min: 0,
           title: {
             display: true,
-            text: 'Percentage (%)'
+            text: {% raw json_encode(translate('serverMetrics', 'axisPercent', data['lang'])) %}
           },
           grid: {
             display: true
@@ -547,7 +551,7 @@
           min: 0,
           title: {
             display: true,
-            text: 'Count / GB'
+            text: {% raw json_encode(translate('serverMetrics', 'axisCountGb', data['lang'])) %}
           },
           grid: {
             display: false
