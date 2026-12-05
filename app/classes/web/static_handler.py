@@ -1,5 +1,5 @@
 import os
-from typing import Optional
+from typing import Optional, Union
 
 try:
     import tornado.web
@@ -17,6 +17,7 @@ class CustomStaticHandler(tornado.web.StaticFileHandler):
         self,
         path: str,
         default_filename: Optional[str] = None,
+        allowed_symlink_directory: Union[str, list[str], None] = None,
         project_root: Optional[str] = None,
     ) -> None:
         """Configure static file serving and optional custom image storage.
@@ -24,10 +25,13 @@ class CustomStaticHandler(tornado.web.StaticFileHandler):
         Args:
             path (str): Static file root directory.
             default_filename (Optional[str]): File to serve for directory requests.
+            allowed_symlink_directory (Union[str, list[str], None]): One or more
+                directories permitted for symlink targets, passed unchanged to
+                Tornado. With ``None``, targets must be under the static root.
             project_root (Optional[str]): Crafty project directory from Tornado's
                 ``static_handler_args``. ``None`` disables custom image mapping.
         """
-        super().initialize(path, default_filename)
+        super().initialize(path, default_filename, allowed_symlink_directory)
         self.project_root = project_root
 
     def validate_absolute_path(self, root: str, absolute_path: str) -> Optional[str]:
