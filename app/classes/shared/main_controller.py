@@ -7,6 +7,7 @@ import platform
 import time
 import json
 import logging
+import shutil
 import threading
 from zoneinfo import ZoneInfoNotFoundError
 from peewee import DoesNotExist
@@ -21,6 +22,15 @@ from app.classes.shared.main_models import DatabaseShortcuts
 from app.classes.models.users import HelperUsers
 from app.classes.models.roles import HelperRoles
 from app.classes.models.management import HelpersManagement
+from app.classes.helpers.custom_assets import (
+    EMBED,
+    LOGIN,
+    LOGO_FULL,
+    LOGO_SQUARE,
+    STATIC_URL_PATHS,
+    custom_asset_dir,
+    legacy_asset_dir,
+)
 from app.classes.models.servers import HelperServers
 from app.classes.models.totp import HelperTOTP
 from app.classes.models.passkey import HelperPasskey
@@ -45,6 +55,7 @@ logger = logging.getLogger(__name__)
 
 MODDED_TYPES = ["forge-installer", "neoforge-installer"]
 TRAVERSAL_ERROR = "Failed to import server due to traversal"
+DEFAULT_LOGIN_PHOTO = "login_1.jpg"
 
 
 class Controller:
@@ -118,6 +129,79 @@ class Controller:
         subsequently rendered page reflects the change without a restart.
         """
         self.cached_brand = resolve_brand_paths(self.management.get_brand_settings())
+
+    def move_legacy_custom_images(self):
+        """Move legacy custom image files to app/config/custom_assets at startup.
+
+        Leave non-file entries in place and log a warning for each file skipped
+        because its destination exists. Remove legacy directories that are empty
+        after the move.
+
+        Raises:
+            OSError: If creating a destination, listing a source directory, or
+                moving a file fails.
+        """
+        for kind in STATIC_URL_PATHS:
+            old_dir = legacy_asset_dir(self.project_root, kind)
+            if not os.path.isdir(old_dir):
+                continue
+            new_dir = custom_asset_dir(self.project_root, kind)
+            os.makedirs(new_dir, exist_ok=True)
+            for name in os.listdir(old_dir):
+                source = os.path.join(old_dir, name)
+                target = os.path.join(new_dir, name)
+                if not os.path.isfile(source):
+                    continue
+                if os.path.exists(target):
+                    logger.warning(f"Not moving {source}: {target} already exists.")
+                    continue
+                shutil.move(source, target)
+                logger.info(f"Moved custom image {source} to {target}")
+            try:
+                os.rmdir(old_dir)
+            except OSError:
+                pass
+
+    def reset_missing_custom_images(self):
+        """Reset settings for missing custom images at startup.
+
+        Check the saved custom images under app/config/custom_assets. Restore
+        ``login_1.jpg`` if the custom login background is missing, and clear each
+        missing embed or logo image setting. Refresh the cached logo paths.
+        """
+        login = self.management.get_login_image()
+        if login != DEFAULT_LOGIN_PHOTO and not os.path.isfile(
+            os.path.join(
+                custom_asset_dir(self.project_root, LOGIN), os.path.basename(login)
+            )
+        ):
+            logger.warning(f"Login image {login} is missing. Using the default.")
+            self.management.set_login_image(DEFAULT_LOGIN_PHOTO)
+            self.cached_login = DEFAULT_LOGIN_PHOTO
+
+        brand = self.management.get_brand_settings()
+        uploads = [
+            (
+                "og_image",
+                self.management.get_embed_settings()["image"],
+                EMBED,
+                self.management.set_embed_settings,
+            ),
+            ("logo_full", brand["full"], LOGO_FULL, self.management.set_brand_settings),
+            (
+                "logo_square",
+                brand["square"],
+                LOGO_SQUARE,
+                self.management.set_brand_settings,
+            ),
+        ]
+        for key, name, kind, setter in uploads:
+            if name and not os.path.isfile(
+                os.path.join(custom_asset_dir(self.project_root, kind), name)
+            ):
+                logger.warning(f"Image {kind}/{name} is missing. Clearing {key}.")
+                setter({key: ""})
+        self.refresh_brand_cache()
 
     def log_attempt(self, remote_ip, username):
         remote = self.auth_tracker.get(str(remote_ip), None)

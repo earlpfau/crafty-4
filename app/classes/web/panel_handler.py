@@ -21,6 +21,7 @@ from app.classes.models.server_permissions import EnumPermissionsServer
 from app.classes.models.crafty_permissions import EnumPermissionsCrafty
 from app.classes.models.management import HelpersManagement
 from app.classes.controllers.roles_controller import RolesController
+from app.classes.helpers.custom_assets import EMBED, LOGIN, custom_asset_dir
 from app.classes.helpers.helpers import Helpers, MASTER_CONFIG
 from app.classes.shared.main_models import DatabaseShortcuts
 from app.classes.shared.metrics_time_helper import MetricsTimeRangeHelper
@@ -227,10 +228,7 @@ class PanelHandler(BaseHandler):
         return data
 
     def _list_embed_images(self):
-        embed_dir = os.path.join(
-            self.controller.project_root,
-            "app/frontend/static/assets/images/embed",
-        )
+        embed_dir = custom_asset_dir(self.controller.project_root, EMBED)
         self.helper.ensure_dir_exists(embed_dir)
         images = []
         for item in os.listdir(embed_dir):
@@ -248,11 +246,7 @@ class PanelHandler(BaseHandler):
         Returns:
             list of image filenames present in that folder.
         """
-        logo_dir = os.path.join(
-            self.controller.project_root,
-            "app/frontend/static/assets/images/logos",
-            kind,
-        )
+        logo_dir = custom_asset_dir(self.controller.project_root, f"logos/{kind}")
         self.helper.ensure_dir_exists(logo_dir)
         images = []
         for item in os.listdir(logo_dir):
@@ -1055,18 +1049,9 @@ class PanelHandler(BaseHandler):
                     page_data["backgrounds"].append(cached_split[1])
                 if "login_1.jpg" not in page_data["backgrounds"]:
                     page_data["backgrounds"].append("login_1.jpg")
-                self.helper.ensure_dir_exists(
-                    os.path.join(
-                        self.controller.project_root,
-                        "app/frontend/static/assets/images/auth/custom",
-                    )
-                )
-                for item in os.listdir(
-                    os.path.join(
-                        self.controller.project_root,
-                        "app/frontend/static/assets/images/auth/custom",
-                    )
-                ):
+                login_dir = custom_asset_dir(self.controller.project_root, LOGIN)
+                self.helper.ensure_dir_exists(login_dir)
+                for item in os.listdir(login_dir):
                     if item not in page_data["backgrounds"]:
                         page_data["backgrounds"].append(item)
                 page_data["background"] = self.controller.cached_login
