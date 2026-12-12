@@ -584,25 +584,30 @@ class Controller:
                     )
                 )
                 steam_server = steamcmd.get_game_by_id(create_data["app_id"])
-            except KeyError:
-                return logger.error("Failed to get big bucket. Crashing out.")
+            except KeyError as why:
+                return logger.exception(
+                    "Failed to get big bucket. Crashing out. %s", why
+                )
 
             if Helpers.is_os_windows():
                 server_command = steam_server.windows_startup_command.replace(
-                    "SERVER_PORT", monitoring_port
+                    "SERVER_PORT", str(monitoring_port)
                 )
             else:
                 server_command = steam_server.unix_startup_command.replace(
-                    "SERVER_PORT", monitoring_port
+                    "SERVER_PORT", str(monitoring_port)
                 )
         elif data["create_type"] == "custom":
             # This is not implemented yet. Raise a key error
             raise KeyError
 
         stop_command = data.get("stop_command", "")
-        if stop_command == "":
-            # TODO: different default stop commands for server creation types
-            stop_command = "stop"
+        match data["create_type"]:
+            case "minecraft_bedrock" | "minecraft_java" | "hytale":
+                if stop_command == "":
+                    stop_command = "stop"
+            case "steam_cmd":
+                stop_command = ""
 
         # Default log location per creation type. Minecraft Java reuses a fixed
         # latest.log; Hytale writes a new timestamped file each boot, so it uses a

@@ -2,6 +2,7 @@ import datetime
 import html
 import io
 import json
+import signal
 import logging
 import os
 import re
@@ -673,6 +674,7 @@ class ServerInstance:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 env=my_env,
+                bufsize=0,
             )
         except Exception as ex:
             logger.exception(
@@ -938,13 +940,15 @@ class ServerInstance:
                     f"Removing crash watcher for server {self.name} failed. "
                     f"Assuming it was never started."
                 )
-        if self.settings["stop_command"]:
+        if self.settings["stop_command"] != "":
             logger.info(f"Stop command requested for {self.settings['server_name']}.")
             self.send_command(self.settings["stop_command"])
-            self.write_player_cache()
         else:
-            # windows will need to be handled separately for Ctrl+C
-            self.process.terminate()
+            if self.helper.is_os_windows():
+                os.kill(self.process.pid, signal.CTRL_C_EVENT)
+            else:
+                self.process.terminate()
+        self.write_player_cache()
         i = 0
 
         # caching the name and pid number

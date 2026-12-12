@@ -13,7 +13,7 @@ class SteamGame:
     def __init__(self, input_dict: dict[str, str | bool | list[str]]):
         try:
             self.name: str = input_dict["name"]
-            self.id: str = str(input_dict["id"])
+            self.id: int = int(input_dict["id"])
             self.anonymous: bool = input_dict["anonymous"]
             os_list: list[str] = input_dict["os"]
             self.windows_startup_command: str = input_dict["windows_startup_command"]
@@ -40,7 +40,7 @@ class SteamCMD:
         try:
             return next(g for g in self.games if g.id == game_id)
         except StopIteration as exc:
-            raise KeyError(f"Game with id {id} not found") from exc
+            raise KeyError(f"Game with id {game_id} not found") from exc
 
     def get_list_of_games_by_os(self, os: OS | None) -> list[SteamGame]:
         if os is None:
