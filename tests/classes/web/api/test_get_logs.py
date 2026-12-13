@@ -1,9 +1,11 @@
+import os
 from pathlib import Path
 from unittest.mock import MagicMock as Mock
 
 import pytest
 
 from app.classes.models.server_permissions import EnumPermissionsServer
+from app.classes.models.servers import Servers
 from app.classes.shared.server import ServerOutBuf
 from app.classes.web.routes.api.servers.server.logs import ApiServersServerLogsHandler
 
@@ -47,7 +49,6 @@ def test_log_access_permissions(
     handler.helper.translation.translate.return_value = "Insufficient permissions"
     handler.helper.get_setting.return_value = 100
     log_path = tmp_path / "logs" / "latest.log"
-    handler.helper.resolve_log_path.return_value = log_path
     handler.helper.tail_file.return_value = ["\x1b[32mfile <entry>\x1b[0m\r\n"]
     monkeypatch.setattr(ServerOutBuf, "lines", {server_id: ["terminal <entry>"]})
     handler.authenticate_user = Mock(return_value=auth_data)
@@ -72,7 +73,6 @@ def test_log_access_permissions(
             200, {"status": "ok", "data": [expected_line]}
         )
         if read_log_file:
-            handler.helper.resolve_log_path.assert_called_once_with(Path(log_path))
             handler.helper.tail_file.assert_called_once_with(log_path, 100)
         else:
             handler.helper.tail_file.assert_not_called()
@@ -87,3 +87,50 @@ def test_log_access_permissions(
         )
         controller.servers.get_server_data_by_id.assert_not_called()
         handler.helper.tail_file.assert_not_called()
+
+
+@pytest.fixture(name="server_with_log")
+def fixture_server_with_log(make_server):
+    """Add a server whose log file exists inside its server directory."""
+    server_id = make_server()
+    server_dir = Path(Servers.get_by_id(server_id).path)
+    log_file = server_dir / "logs" / "latest.log"
+    log_file.parent.mkdir()
+    log_file.write_text("inside the server directory\n", encoding="utf-8")
+    return server_id
+
+
+def test_superuser_reads_log_inside_server_directory(api, superuser, server_with_log):
+    response = api.request(
+        "GET",
+        f"/api/v2/servers/{server_with_log}/logs?file=true",
+        token=api.token(superuser),
+    )
+
+    assert response.status == 200
+    assert response.body["data"] == ["inside the server directory"]
+
+
+@pytest.mark.parametrize("relative", [True, False], ids=["dot-dot", "absolute"])
+@pytest.mark.parametrize("route", ["logs?file=true", "logs/files"])
+def test_log_path_outside_server_directory_is_refused(
+    api, superuser, server_with_log, tmp_path, relative, route
+):
+    secret = tmp_path / "outside" / "secret.log"
+    secret.parent.mkdir()
+    secret.write_text("secret contents\n", encoding="utf-8")
+    server_dir = Path(Servers.get_by_id(server_with_log).path)
+    log_path = os.path.relpath(secret, server_dir) if relative else str(secret)
+    Servers.update(log_path=log_path).where(
+        Servers.server_id == server_with_log
+    ).execute()
+
+    response = api.request(
+        "GET",
+        f"/api/v2/servers/{server_with_log}/{route}",
+        token=api.token(superuser),
+    )
+
+    assert response.status == 403
+    assert response.body["error"] == "TRAVERSAL DETECTED"
+    assert "secret" not in str(response.body)
