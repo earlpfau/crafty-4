@@ -1,4 +1,5 @@
 import logging
+import os
 
 from jsonschema import ValidationError, validate
 import orjson
@@ -916,6 +917,71 @@ class ApiServersIndexHandler(BaseApiHandler):
 
         self.finish_json(200, {"status": "ok", "data": auth_data[0]})
 
+    def _parse_and_validate_new_server(self, user_id):
+        """Parse and schema-validate the server creation payload."""
+        try:
+            data = orjson.loads(self.request.body)
+        except orjson.JSONDecodeError as e:
+            self.finish_json(
+                400, {"status": "error", "error": "INVALID_JSON", "error_data": str(e)}
+            )
+            return None
+        try:
+            validate(data, new_server_schema)
+        except ValidationError as why:
+            offending_key = ""
+            if why.schema.get("fill", None):
+                offending_key = why.path[0] if why.path else None
+            err = f"""{offending_key} {self.translator.translate(
+                "validators",
+                why.schema.get("error", "additionalProperties"),
+                self.controller.users.get_user_lang_by_id(user_id),
+            )} {why.schema.get("enum", "")}"""
+            self.finish_json(
+                400,
+                {
+                    "status": "error",
+                    "error": "INVALID_JSON_SCHEMA",
+                    "error_data": f"{str(err)}",
+                },
+            )
+            return None
+        return data
+
+    def _validate_log_path_traversal(self, data: dict) -> bool:
+        """Validate log_location/log_path against server directory traversal."""
+        for key in ("log_location", "log_path"):
+            log_value = data.get(key)
+            if not log_value:
+                continue
+            try:
+                server_base = os.path.join(self.helper.servers_dir, "server")
+                self.helper.validate_traversal(server_base, log_value)
+            except (ValueError, TypeError) as why:
+                self.finish_json(
+                    403,
+                    {
+                        "status": "error",
+                        "error": "TRAVERSAL DETECTED",
+                        "error_data": str(why),
+                    },
+                )
+                return False
+        return True
+
+    @staticmethod
+    def _extract_monitoring_port(data: dict) -> int:
+        """Extract monitoring port from validated server creation payload."""
+        if data["monitoring_type"] == "minecraft_java":
+            try:
+                return data["minecraft_java_monitoring_data"]["port"]
+            except (KeyError, TypeError):
+                return 25565
+        try:
+            return data["minecraft_bedrock_monitoring_data"]["port"]
+        except (KeyError, TypeError):
+            return 19132
+
     def post(self):
         auth_data = self.authenticate_user()
         if not auth_data:
@@ -942,42 +1008,15 @@ class ApiServersIndexHandler(BaseApiHandler):
                 },
             )
 
-        try:
-            data = orjson.loads(self.request.body)
-        except orjson.JSONDecodeError as e:
-            return self.finish_json(
-                400, {"status": "error", "error": "INVALID_JSON", "error_data": str(e)}
-            )
-        try:
-            validate(data, new_server_schema)
-        except ValidationError as why:
-            offending_key = ""
-            if why.schema.get("fill", None):
-                offending_key = why.path[0] if why.path else None
-            err = f"""{offending_key} {self.translator.translate(
-                "validators",
-                why.schema.get("error", "additionalProperties"),
-                self.controller.users.get_user_lang_by_id(auth_data[4]["user_id"]),
-            )} {why.schema.get("enum", "")}"""
-            return self.finish_json(
-                400,
-                {
-                    "status": "error",
-                    "error": "INVALID_JSON_SCHEMA",
-                    "error_data": f"{str(err)}",
-                },
-            )
+        data = self._parse_and_validate_new_server(auth_data[4]["user_id"])
+        if data is None:
+            return
+
+        if not self._validate_log_path_traversal(data):
+            return
+
         # Check to make sure port is allowable
-        if data["monitoring_type"] == "minecraft_java":
-            try:
-                port = data["minecraft_java_monitoring_data"]["port"]
-            except:
-                port = 25565
-        else:
-            try:
-                port = data["minecraft_bedrock_monitoring_data"]["port"]
-            except:
-                port = 19132
+        port = self._extract_monitoring_port(data)
         if port > 65535 or port < 1:
             self.finish_json(
                 405,

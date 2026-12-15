@@ -224,6 +224,43 @@ basic_server_patch_schema = {
 }
 
 
+def _parse_and_validate_schema(handler: BaseApiHandler, schema: dict, user_id):
+    """Parse JSON request body and validate it against schema.
+
+    Returns the parsed payload, or None if an error response was sent.
+    """
+    try:
+        data = json.loads(handler.request.body)
+    except json.decoder.JSONDecodeError as e:
+        handler.finish_json(
+            400, {"status": "error", "error": "INVALID_JSON", "error_data": str(e)}
+        )
+        return None
+
+    try:
+        validate(data, schema)
+    except ValidationError as why:
+        offending_key = ""
+        if why.schema.get("fill", None):
+            offending_key = why.path[0] if why.path else None
+        err = f"""{offending_key} {handler.translator.translate(
+            "validators",
+            why.schema.get("error", "additionalProperties"),
+            handler.controller.users.get_user_lang_by_id(user_id),
+        )} {why.schema.get("enum", "")}"""
+        handler.finish_json(
+            400,
+            {
+                "status": "error",
+                "error": "INVALID_JSON_SCHEMA",
+                "error_data": f"{str(err)}",
+            },
+        )
+        return None
+
+    return data
+
+
 class ApiServersServerIndexHandler(BaseApiHandler):
     def get(self, server_id: str):
         auth_data = self.authenticate_user()
@@ -257,45 +294,10 @@ class ApiServersServerIndexHandler(BaseApiHandler):
         # TODO: limit some columns for specific permissions?
         return self.finish_json(200, {"status": "ok", "data": server})
 
-    def patch(self, server_id: str):
-        auth_data = self.authenticate_user()
-        if not auth_data:
-            return
-
-        try:
-            data = json.loads(self.request.body)
-        except json.decoder.JSONDecodeError as e:
-            return self.finish_json(
-                400, {"status": "error", "error": "INVALID_JSON", "error_data": str(e)}
-            )
-
-        try:
-            # prevent general users from becoming bad actors
-            if self.is_superuser(auth_data):
-                validate(data, server_patch_schema)
-            else:
-                validate(data, basic_server_patch_schema)
-        except ValidationError as why:
-            offending_key = ""
-            if why.schema.get("fill", None):
-                offending_key = why.path[0] if why.path else None
-            err = f"""{offending_key} {self.translator.translate(
-                "validators",
-                why.schema.get("error", "additionalProperties"),
-                self.controller.users.get_user_lang_by_id(auth_data[4]["user_id"]),
-            )} {why.schema.get("enum", "")}"""
-            return self.finish_json(
-                400,
-                {
-                    "status": "error",
-                    "error": "INVALID_JSON_SCHEMA",
-                    "error_data": f"{str(err)}",
-                },
-            )
-
+    def _has_server_config_permission(self, auth_data, server_id: str) -> bool:
+        """Return True if the caller has access and CONFIG permission for server_id."""
         if server_id not in [str(x["server_id"]) for x in auth_data[0]]:
-            # if the user doesn't have access to the server, return an error
-            return self.finish_json(
+            self.finish_json(
                 403,
                 {
                     "status": "error",
@@ -305,6 +307,7 @@ class ApiServersServerIndexHandler(BaseApiHandler):
                     ),
                 },
             )
+            return False
         mask = self.controller.server_perms.get_lowest_api_perm_mask(
             self.controller.server_perms.get_user_permissions_mask(
                 auth_data[4]["user_id"], server_id
@@ -313,8 +316,7 @@ class ApiServersServerIndexHandler(BaseApiHandler):
         )
         server_permissions = self.controller.server_perms.get_permissions(mask)
         if EnumPermissionsServer.CONFIG not in server_permissions:
-            # if the user doesn't have Config permission, return an error
-            return self.finish_json(
+            self.finish_json(
                 403,
                 {
                     "status": "error",
@@ -324,32 +326,84 @@ class ApiServersServerIndexHandler(BaseApiHandler):
                     ),
                 },
             )
+            return False
+        return True
+
+    def _validate_log_path(self, base_path: str, log_path: str) -> bool:
+        """Validate log_path against directory traversal; send 403 on failure."""
+        try:
+            self.helper.validate_traversal(base_path, log_path)
+        except ValueError as why:
+            self.finish_json(
+                403,
+                {
+                    "status": "error",
+                    "error": "TRAVERSAL DETECTED",
+                    "error_data": str(why),
+                },
+            )
+            return False
+        return True
+
+    def _apply_java_selection(self, server_obj, java_selection: str) -> bool:
+        """Update execution_command from java_selection; send 400 on failure."""
+        try:
+            command = self.helper.get_execution_java(
+                java_selection, server_obj.execution_command
+            )
+        except ValueError:
+            self.finish_json(
+                400,
+                {
+                    "status": "error",
+                    "error": "INVALID EXECUTION COMMAND",
+                    "error_data": "INVALID COMMAND",
+                },
+            )
+            return False
+        setattr(server_obj, "execution_command", command)
+        return True
+
+    def _apply_patch_updates(self, server_obj, data: dict) -> bool:
+        """Apply validated patch fields onto server_obj; return False on error."""
+        skip_keys = {"path"}
+        for key, value in data.items():
+            if key in skip_keys:
+                continue
+            if key == "java_selection" and value != "none":
+                if not self._apply_java_selection(server_obj, value):
+                    return False
+                skip_keys.add("execution_command")
+            setattr(server_obj, key, value)
+        return True
+
+    def patch(self, server_id: str):
+        auth_data = self.authenticate_user()
+        if not auth_data:
+            return
+
+        # prevent general users from becoming bad actors
+        schema = (
+            server_patch_schema
+            if self.is_superuser(auth_data)
+            else basic_server_patch_schema
+        )
+        data = _parse_and_validate_schema(self, schema, auth_data[4]["user_id"])
+        if data is None:
+            return
+
+        if not self._has_server_config_permission(auth_data, server_id):
+            return
 
         server_obj = self.controller.servers.get_server_obj(server_id)
-        java_flag = False
-        for key in data:
-            # If we don't validate the input there could be security issues
-            if key == "java_selection" and data[key] != "none":
-                try:
-                    command = self.helper.get_execution_java(
-                        data[key], server_obj.execution_command
-                    )
-                    setattr(server_obj, "execution_command", command)
-                except ValueError:
-                    return self.finish_json(
-                        400,
-                        {
-                            "status": "error",
-                            "error": "INVALID EXECUTION COMMAND",
-                            "error_data": "INVALID COMMAND",
-                        },
-                    )
-                java_flag = True
+        if "log_path" in data and not self._validate_log_path(
+            server_obj.path, data["log_path"]
+        ):
+            return
 
-            if key != "path":
-                if key == "execution_command" and java_flag:
-                    continue
-                setattr(server_obj, key, data[key])
+        if not self._apply_patch_updates(server_obj, data):
+            return
+
         self.controller.servers.update_server(server_obj)
 
         self.controller.management.add_to_audit_log(
@@ -454,32 +508,9 @@ class ApiServersServerUpdateConfig(BaseApiHandler):
                 },
             )
 
-        try:
-            data = json.loads(self.request.body)
-        except json.decoder.JSONDecodeError as e:
-            return self.finish_json(
-                400, {"status": "error", "error": "INVALID_JSON", "error_data": str(e)}
-            )
-
-        try:
-            validate(data, update_schema)
-        except ValidationError as why:
-            offending_key = ""
-            if why.schema.get("fill", None):
-                offending_key = why.path[0] if why.path else None
-            err = f"""{offending_key} {self.translator.translate(
-                "validators",
-                why.schema.get("error", "additionalProperties"),
-                self.controller.users.get_user_lang_by_id(auth_data[4]["user_id"]),
-            )} {why.schema.get("enum", "")}"""
-            return self.finish_json(
-                400,
-                {
-                    "status": "error",
-                    "error": "INVALID_JSON_SCHEMA",
-                    "error_data": f"{str(err)}",
-                },
-            )
+        data = _parse_and_validate_schema(self, update_schema, auth_data[4]["user_id"])
+        if data is None:
+            return
         big_bucket = {}
         server_obj = self.controller.servers.get_server_obj(server_id)
         with open(self.helper.big_bucket_minecraft_cache, "r", encoding="utf-8") as f:
