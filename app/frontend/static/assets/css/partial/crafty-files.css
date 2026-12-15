@@ -207,6 +207,11 @@
     display: inline-block;
     position: sticky;
     top: 0;
+    /* Sticky creates its own stacking context. Without a z-index above the
+       table cells (z-index: 1), the cells paint over anything inside this
+       container, including the Upload dropdown menu. Kept below the drop zone
+       overlay (z-index: 10). */
+    z-index: 2;
     gap: 8px;
     background: var(--ram-bg);
     border-top-left-radius: 8px;
@@ -297,6 +302,20 @@ body {
 
 #table-nav-buttons button {
     margin-bottom: 10px;
+}
+
+/* Upload dropdown: the theme gives every .btn-group a border, which here
+   wrapped the Upload button plus its bottom margin and showed as an outline
+   under it. Drop the border and move the margin to the group so it lines up
+   with the other buttons. */
+#table-nav-buttons .btn-group {
+    border: none;
+    margin-bottom: 10px;
+}
+
+#table-nav-buttons .btn-group > button,
+#table-nav-buttons .dropdown-item {
+    margin-bottom: 0;
 }
 
 .files-progress {

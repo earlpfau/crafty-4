@@ -25,7 +25,22 @@ class ApiServerFilesUpload(ApiFilesUploadHandler):
             self._check_traversal(server_id)
         except ValueError:
             return self._finish_unauthorized(auth_data)
-        # 3. Check disk space
+        # 3. A file already sitting where a folder of the upload needs to be
+        # created would make os.makedirs fail later on, so reject it up front
+        existing_parent = self.get_existing_parent(self.upload_dir)
+        if not existing_parent.is_dir():
+            return self.finish_json(
+                400,
+                {
+                    "status": "error",
+                    "error": "INVALID_PATH",
+                    "data": {
+                        "message": "Cannot create folder "
+                        f"{existing_parent.name}: a file with that name already exists"
+                    },
+                },
+            )
+        # 4. Check disk space
         file_size = int(self.request.headers.get("fileSize", 0))
         total_chunks = int(self.request.headers.get("totalChunks", 0))
         if not self._has_enough_space(self.upload_dir, file_size):
@@ -38,7 +53,7 @@ class ApiServerFilesUpload(ApiFilesUploadHandler):
                 },
             )
 
-        # 4. Handle early chunked initiation or structure prep
+        # 5. Handle early chunked initiation or structure prep
         if self.chunked and not self.chunk_index:
             return self.finish_json(
                 200, {"status": "ok", "data": {"file-id": self.file_id}}
@@ -46,7 +61,7 @@ class ApiServerFilesUpload(ApiFilesUploadHandler):
 
         os.makedirs(self.upload_dir, exist_ok=True)
 
-        # 5. Route to specific processor
+        # 6. Route to specific processor
         if not self.chunked:
             return await self._process_non_chunked(self.upload_dir)
 

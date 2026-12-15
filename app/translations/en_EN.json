@@ -612,6 +612,7 @@
         "cancel": "Cancel",
         "changeConflict": "Server State Conflict",
         "clickUpload": "Click here to select your files",
+        "clickUploadFolder": "Click here to select a folder",
         "close": "Close",
         "copy": "Copy",
         "copying": "Copying",
@@ -651,6 +652,9 @@
         "unsupportedLanguage": "This is not a recognized file type. Reading and editing functionality may be degraded.",
         "unzip": "Unzip",
         "upload": "Upload",
+        "uploadFiles": "Files",
+        "uploadFolderTitle": "Upload Folder to: ",
+        "uploadFolders": "Folders",
         "uploadTitle": "Upload Files to: ",
         "waitUpload": "Please wait while we upload your files... This may take a while.",
         "yesDelete": "Yes, I understand the consequences"

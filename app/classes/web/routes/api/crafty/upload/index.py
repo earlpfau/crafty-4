@@ -104,8 +104,22 @@ class ApiFilesUploadHandler(BaseApiHandler):
 
         return True
 
+    @staticmethod
+    def get_existing_parent(path) -> Path:
+        """Return the closest ancestor of path (or path itself) that exists.
+
+        Folder uploads target sub directories that are only created once the
+        first chunk arrives, so checks like disk usage have to run against the
+        nearest directory that already exists.
+        """
+        path = Path(path)
+        for candidate in (path, *path.parents):
+            if candidate.exists():
+                return candidate
+        return path
+
     def _has_enough_space(self, upload_dir: Path, file_size: int) -> bool:
-        _, _, free = shutil.disk_usage(upload_dir)
+        _, _, free = shutil.disk_usage(self.get_existing_parent(upload_dir))
         return free > file_size
 
     async def _process_non_chunked(self, upload_dir: Path):
@@ -128,8 +142,11 @@ class ApiFilesUploadHandler(BaseApiHandler):
         """Processes incoming file chunks, validates integrity, and merges them."""
         os.makedirs(self.temp_dir, exist_ok=True)
         content_length = int(self.request.headers.get("Content-Length", 0))
+        file_size = int(self.request.headers.get("fileSize", 0))
+        # Empty files are sent as a single empty chunk
+        invalid_length = content_length < 0 or (content_length == 0 and file_size != 0)
 
-        if content_length <= 0 or not self.filename or self.chunk_index is None:
+        if invalid_length or not self.filename or self.chunk_index is None:
             logger.error(
                 "File upload failed. Filename: %s Error: Validation Failed",
                 self.filename,

@@ -431,39 +431,79 @@ function setup_nav_listeners() {
         );
     });
 
-    $("#upload-file").unbind("click").on("click", async function uploadFilesE(event) {
-        console.log(event)
-        const path = $("#table-nav").attr("data-cur-path");
-        let uploadHtml =
-            "<div>" +
-            '<form id="upload-file-form"  enctype="multipart/form-data">' +
-            "<label class='upload-area' style='width:100%;text-align:center;' for='files'>" +
-            "<i class='ph-bold ph-cloud-arrow-up' scale='scale: 3;'></i>" +
-            "<br />" +
-            $("#table-nav-container").attr("data-clickUpload") +
-            "<input style='margin-left: 21%;' id='files' name='files' type='file' multiple='true'>" +
-            "</label></form>" +
-            "<br />" +
-            "<ul style='margin-left:5px !important;' id='fileList'></ul>" +
-            "</div><div class='clearfix'></div>";
-        bootbox.dialog({
-            message: uploadHtml,
-            title: `${$("#table-nav-container").attr("data-uploadTitle")} ${path}`,
-            buttons: {
-                success: {
-                    label: $("#table-nav-container").attr("data-upload"),
-                    className: "btn-default",
-                    callback: async function () {
-                        if ($("#files").get(0).files.length === 0) {
-                            return hideUploadBox();
-                        }
+    $("#upload-files-option").unbind("click").on("click", function (event) {
+        event.preventDefault();
+        open_upload_dialog(false);
+    });
 
-                        let files = document.getElementById("files");
-                        handleUpload(files.files, path);
-                    },
+    $("#upload-folder-option").unbind("click").on("click", function (event) {
+        event.preventDefault();
+        open_upload_dialog(true);
+    });
+}
+
+function build_upload_dropdown() {
+    const nav = $("#table-nav-buttons");
+    const group = $("<div>").attr("id", "upload-dropdown").addClass("btn-group");
+    const toggle = $("<button>")
+        .attr({
+            id: "upload-file",
+            type: "button",
+            "data-toggle": "dropdown",
+            "aria-haspopup": "true",
+            "aria-expanded": "false",
+        })
+        .addClass("btn btn-info dropdown-toggle")
+        .text(nav.attr("data-upload"));
+    const menu = $("<div>").addClass("dropdown-menu").attr("aria-labelledby", "upload-file");
+    const files_option = $("<button>")
+        .attr({ id: "upload-files-option", type: "button" })
+        .addClass("dropdown-item")
+        .text(nav.attr("data-upload-files"));
+    const folder_option = $("<button>")
+        .attr({ id: "upload-folder-option", type: "button" })
+        .addClass("dropdown-item")
+        .text(nav.attr("data-upload-folders"));
+    menu.append(files_option, folder_option);
+    group.append(toggle, menu);
+    return group;
+}
+
+function open_upload_dialog(folder) {
+    const path = $("#table-nav").attr("data-cur-path");
+    const container = $("#table-nav-container");
+    // webkitdirectory makes the browser pick a whole folder (sub folders included)
+    const input_attributes = folder ? "webkitdirectory directory multiple" : "multiple='true'";
+    const click_text = folder ? container.attr("data-clickUploadFolder") : container.attr("data-clickUpload");
+    const title = folder ? container.attr("data-uploadFolderTitle") : container.attr("data-uploadTitle");
+    const uploadHtml =
+        "<div>" +
+        '<form id="upload-file-form"  enctype="multipart/form-data">' +
+        "<label class='upload-area' style='width:100%;text-align:center;' for='files'>" +
+        "<i class='ph-bold ph-cloud-arrow-up' scale='scale: 3;'></i>" +
+        "<br />" +
+        click_text +
+        `<input style='margin-left: 21%;' id='files' name='files' type='file' ${input_attributes}>` +
+        "</label></form>" +
+        "<br />" +
+        "<ul style='margin-left:5px !important;' id='fileList'></ul>" +
+        "</div><div class='clearfix'></div>";
+    bootbox.dialog({
+        message: uploadHtml,
+        title: `${title} ${path}`,
+        buttons: {
+            success: {
+                label: container.attr("data-upload"),
+                className: "btn-default",
+                callback: function () {
+                    const files = document.getElementById("files").files;
+                    if (files.length === 0) {
+                        return;
+                    }
+                    handleUpload(files, path);
                 },
             },
-        });
+        },
     });
 }
 
@@ -728,9 +768,11 @@ async function handleUpload(files, path) {
     for (let i = 0; i < nFiles; i++) {
         let file_id = uuidv4();
         const file = files[i];
+        // Files picked through a folder keep their place inside that folder
+        const location = get_upload_location(path, file);
         const progressHtml = `
       <div style="width: 100%; min-width: 100%;" id="upload-progress-bar-${file_id}-container">
-          <small>${file.name}:</small>
+          <small class="upload-file-name"></small>
           <br>
           <div class="d-flex">
           <span class="upload-percent" id="upload-percent-${file_id}"></span>
@@ -748,11 +790,14 @@ async function handleUpload(files, path) {
       `;
 
         $("#upload-progress-bar-parent").append(progressHtml);
+        $(`#upload-progress-bar-${file_id}-container .upload-file-name`).text(
+            `${get_upload_display_name(file)}:`
+        );
 
         const uploadPromise = uploadFile(
             "server_upload",
             file,
-            path,
+            location,
             i,
             file_id,
             (progress) => {
@@ -848,7 +893,7 @@ function default_nav() {
     const container = $("#table-nav-buttons");
     const createDir = $("<button>").attr("id", "create-dir").addClass("btn").addClass("btn-info").text($("#table-nav-buttons").attr("data-dir"));
     const createFile = $("<button>").attr("id", "create-file").addClass("btn").addClass("btn-info").text($("#table-nav-buttons").attr("data-file"));
-    const upload = $("<button>").attr("id", "upload-file").addClass("btn").addClass("btn-info").text($("#table-nav-buttons").attr("data-upload"));
+    const upload = build_upload_dropdown();
 
     container.html("")
     container.append(createDir);
