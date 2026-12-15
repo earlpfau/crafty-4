@@ -626,6 +626,7 @@
         "deleteItemQuestionMessage": "This action will be irreversible and it'll be lost forever!",
         "download": "Download",
         "editingFile": "Editing file",
+        "emptyFolder": "No files found in this folder. Empty folders can't be uploaded: to create an empty folder, use Create directory.",
         "error": "Error while getting files",
         "fileReadError": "File read error",
         "files": "Files",

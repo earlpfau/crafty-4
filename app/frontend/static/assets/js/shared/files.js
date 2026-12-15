@@ -486,6 +486,7 @@ function open_upload_dialog(folder) {
         `<input style='margin-left: 21%;' id='files' name='files' type='file' ${input_attributes}>` +
         "</label></form>" +
         "<br />" +
+        "<div id='empty-folder-warning' class='text-warning d-none'></div>" +
         "<ul style='margin-left:5px !important;' id='fileList'></ul>" +
         "</div><div class='clearfix'></div>";
     bootbox.dialog({
@@ -498,6 +499,13 @@ function open_upload_dialog(folder) {
                 callback: function () {
                     const files = document.getElementById("files").files;
                     if (files.length === 0) {
+                        if (folder) {
+                            // The browser leaves empty folders out of the
+                            // selection, so there is nothing to upload: point
+                            // the user to Create directory and keep the dialog open
+                            show_empty_folder_warning();
+                            return false;
+                        }
                         return;
                     }
                     handleUpload(files, path);
@@ -505,6 +513,21 @@ function open_upload_dialog(folder) {
             },
         },
     });
+    if (folder) {
+        $("#files").on("change", function () {
+            if (this.files.length === 0) {
+                show_empty_folder_warning();
+            } else {
+                $("#empty-folder-warning").addClass("d-none");
+            }
+        });
+    }
+}
+
+function show_empty_folder_warning() {
+    $("#empty-folder-warning")
+        .text($("#table-nav-container").attr("data-emptyFolder"))
+        .removeClass("d-none");
 }
 
 function setup_select_nav() {

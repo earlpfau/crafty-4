@@ -470,6 +470,7 @@
         "deleteItemQuestionMessage": "Você está deletando \\\"\" + path + \"\\\"!<br/><br/>Esta ação será irreversível e o arquivo será perdido para sempre!",
         "download": "Baixar",
         "editingFile": "Editando arquivo",
+        "emptyFolder": "Nenhum arquivo encontrado nesta pasta. Pastas vazias não podem ser enviadas: para criar uma pasta vazia, use Criar diretório.",
         "error": "Erro ao conseguir arquivos",
         "fileReadError": "Erro de leitura de arquivo",
         "files": "Arquivos",
