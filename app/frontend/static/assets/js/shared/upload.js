@@ -78,7 +78,8 @@ async function uploadFile(type, file = null, path = null, file_num = 0, fileId =
     console.log(url);
 
     const chunkSize = 1024 * 1024 * 10; // 10MB
-    const totalChunks = Math.ceil(file.size / chunkSize);
+    // Empty files still need one (empty) chunk so the server writes them
+    const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
 
     const errors = [];
     const batchSize = 30; // Number of chunks to upload in each batch
@@ -141,8 +142,12 @@ async function uploadFile(type, file = null, path = null, file_num = 0, fileId =
             // Wait for the current batch to complete before proceeding to the next batch
             await Promise.all(batchPromises);
 
-            // Optional delay between batches to account for rate limiting
-            await delay(2000); // Adjust the delay time (in milliseconds) as needed
+            // Optional delay between batches to account for rate limiting.
+            // Skipped after the last batch so folders with many small files
+            // don't wait 2s per file.
+            if (i + batchSize < totalChunks) {
+                await delay(2000); // Adjust the delay time (in milliseconds) as needed
+            }
         }
     } catch (error) {
         errors.push(error); // Store the error
@@ -232,6 +237,29 @@ function removeProgressItem(item_id) {
     } else {
         $("#operation-total").html(``); //remove badge if no items
     }
+}
+
+/**
+ * Folder of the file relative to the folder the user picked, including the
+ * picked folder itself. Empty for files that were picked one by one.
+ * e.g. webkitRelativePath "world/region/r.0.0.mca" -> "world/region"
+ */
+function get_upload_relative_dir(file) {
+    const relative_path = file.webkitRelativePath || "";
+    const separator = relative_path.lastIndexOf("/");
+    return separator === -1 ? "" : relative_path.slice(0, separator);
+}
+
+/**
+ * Server location a file must be uploaded to, relative to the server root.
+ * base_path is the folder currently open in the file manager ("" for root).
+ */
+function get_upload_location(base_path, file) {
+    return [base_path, get_upload_relative_dir(file)].filter(Boolean).join("/");
+}
+
+function get_upload_display_name(file) {
+    return file.webkitRelativePath || file.name;
 }
 
 function uuidv4() {

@@ -47,6 +47,9 @@ end %} {% block content %}
                                 data-noDelete="{{translate('serverFiles', 'noDelete', data['lang'])}}"
                                 data-clickUpload="{{translate('serverFiles', 'clickUpload', data['lang'])}}"
                                 data-uploadTitle="{{ translate('serverFiles', 'uploadTitle', data['lang'])}}"
+                                data-clickUploadFolder="{{translate('serverFiles', 'clickUploadFolder', data['lang'])}}"
+                                data-uploadFolderTitle="{{ translate('serverFiles', 'uploadFolderTitle', data['lang'])}}"
+                                data-emptyFolder="{{translate('serverFiles', 'emptyFolder', data['lang'])}}"
                                 data-upload="{{ translate('serverFiles', 'upload', data['lang']) }}"
                                 data-load-more="{{translate('serverFiles', 'more', data['lang'])}}">
                                 <div id="table-nav" class="table-nav">
@@ -55,12 +58,24 @@ end %} {% block content %}
                                 <div id="table-nav-buttons" data-dir='{{translate("serverFiles", "createDir" ,
                                     data["lang"])}}' data-file='{{translate("serverFiles", "createFile" ,
                                     data["lang"])}}' data-upload='{{translate("serverFiles", "upload" ,
+                                    data["lang"])}}' data-upload-files='{{translate("serverFiles", "uploadFiles" ,
+                                    data["lang"])}}' data-upload-folders='{{translate("serverFiles", "uploadFolders" ,
                                     data["lang"])}}'>
+                                    <!-- Rebuilt by default_nav() in files.js -->
                                     <button id="create-dir" class="btn btn-info">Create
                                         Directory</button>&nbsp;&nbsp;<button id="create-file"
                                         class="btn btn-info">Create
-                                        File</button>&nbsp;&nbsp;<button id="upload-file" class="btn btn-info">Upload
-                                        File</button>
+                                        File</button>&nbsp;&nbsp;<div id="upload-dropdown" class="btn-group">
+                                        <button id="upload-file" type="button" class="btn btn-info dropdown-toggle"
+                                            data-toggle="dropdown" aria-haspopup="true"
+                                            aria-expanded="false">Upload</button>
+                                        <div class="dropdown-menu" aria-labelledby="upload-file">
+                                            <button id="upload-files-option" type="button"
+                                                class="dropdown-item">Files</button>
+                                            <button id="upload-folder-option" type="button"
+                                                class="dropdown-item">Folders</button>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                             <table class="table no-scroll animated-table" id="files_table"
