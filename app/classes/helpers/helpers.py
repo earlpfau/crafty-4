@@ -1074,6 +1074,63 @@ class Helpers:
         return True
 
     @staticmethod
+    def is_plain_server_file(value: str, server_path) -> bool:
+        """Check whether a server file name is safe for an unquoted start command.
+
+        Args:
+            value (str): File name to check for whitespace, quotes, and traversal.
+            server_path: Server directory the file must resolve inside; it may
+                not exist yet.
+
+        Returns:
+            bool: ``True`` if the name contains no whitespace or allowed quotes
+                and resolves inside the server directory, otherwise ``False``.
+        """
+        if any(c.isspace() or c in Helpers.allowed_quotes for c in value):
+            return False
+        return Helpers.is_path_within(server_path, value)
+
+    @staticmethod
+    def server_log_path(server_path, log_path):
+        """Get the log file path for a server.
+
+        Join log_path to server_path and expand any glob to the match with the
+        latest modification time. Expansion leaves literal paths and unmatched
+        patterns unchanged.
+
+        Callers use the parent of the returned path as the log directory.
+        Returning the server directory would make the shared servers folder
+        the log directory.
+
+        Args:
+            server_path: Path to the server directory.
+            log_path: Log file path, absolute or relative to server_path.
+
+        Returns:
+            pathlib.Path or None: The expanded path with symlinks intact.
+            If it names an existing directory or resolves outside server_path,
+            log a warning and return None. Directory paths include an empty
+            log_path, ``.``, and the name of an existing folder.
+        """
+        active_log = Helpers.resolve_log_path(pathlib.Path(server_path, log_path))
+        if active_log.is_dir():
+            # An empty or directory log_path would make callers treat the
+            # directory's parent (the shared servers folder) as the log folder.
+            logger.warning(
+                f"Log path {log_path!r} for server directory {server_path} is a "
+                "directory, not a log file. Ignoring it."
+            )
+            return None
+        # Resolve first so the check does not join server_path a second time.
+        if Helpers.is_path_within(server_path, active_log.resolve()):
+            return active_log
+        logger.warning(
+            f"Log path {log_path} for server directory {server_path} is outside "
+            "the server directory. Ignoring it."
+        )
+        return None
+
+    @staticmethod
     def resolve_log_path(log_path):
         """Resolve a server log path that may be a glob pattern to a concrete file.
 

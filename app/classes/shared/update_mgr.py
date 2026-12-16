@@ -83,13 +83,19 @@ class UpdateManager:
             logger.debug("User has update watcher turned off. Killing out of function")
             self.update_available = False
             return
-        current_hash = self.helper.crypto_helper.calculate_file_hash_sha256(
-            str(
-                Path(
-                    str(settings.get("path")),
-                    str(settings.get("executable")),
-                )
+        executable_path = Path(
+            str(settings.get("path")),
+            str(settings.get("executable")),
+        )
+        if not self.helper.is_path_within(str(settings.get("path")), executable_path):
+            logger.error(
+                f"Not checking for updates: executable {executable_path} "
+                "is outside the server directory"
             )
+            self.update_available = False
+            return
+        current_hash = self.helper.crypto_helper.calculate_file_hash_sha256(
+            str(executable_path)
         )
         url_pattern = (
             r"^https:\/\/"

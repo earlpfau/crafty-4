@@ -1,6 +1,5 @@
 import html
 import logging
-import pathlib
 from app.classes.helpers.helpers import Helpers
 from app.classes.models.server_permissions import EnumPermissionsServer
 from app.classes.shared.server import ServerOutBuf
@@ -38,6 +37,21 @@ class ApiServersServerLogsHandler(BaseApiHandler):
             # fail-shut
             case _:
                 return False
+
+    def _finish_traversal(self):
+        """Write a 403 response for a path outside the allowed directory.
+
+        Returns:
+            None: The result of ``finish_json``.
+        """
+        return self.finish_json(
+            403,
+            {
+                "status": "error",
+                "error": "TRAVERSAL DETECTED",
+                "error_data": "TRAVERSAL DETECTED",
+            },
+        )
 
     def render_line(self, line, colored_output, disable_ansi_strip):
         """Turn one raw log line into what the caller asked for.
@@ -94,13 +108,13 @@ class ApiServersServerLogsHandler(BaseApiHandler):
 
         if read_log_file:
             log_lines = self.helper.get_setting("max_log_lines")
-            # If the log path is absolute it returns it as is
-            # If it is relative it joins the paths below like normal.
-            # resolve_log_path expands a glob (e.g. Hytale's per-boot files)
-            # to the newest matching file; a literal path is returned as-is.
-            active_log_path = self.helper.resolve_log_path(
-                pathlib.Path(server_data["path"], server_data["log_path"])
+            # A glob (e.g. Hytale's per-boot files) resolves to the newest
+            # match. None means the log path leaves the server directory.
+            active_log_path = Helpers.server_log_path(
+                server_data["path"], server_data["log_path"]
             )
+            if active_log_path is None:
+                return self._finish_traversal()
 
             if requested_log_file:
                 # One or more specific (usually older/rotated) log files were
@@ -116,14 +130,7 @@ class ApiServersServerLogsHandler(BaseApiHandler):
                         for name in requested_names
                     ]
                 except ValueError:
-                    return self.finish_json(
-                        403,
-                        {
-                            "status": "error",
-                            "error": "TRAVERSAL DETECTED",
-                            "error_data": "TRAVERSAL DETECTED",
-                        },
-                    )
+                    return self._finish_traversal()
                 raw_lines = self.file_helper.tail_files(log_paths, log_lines)
             else:
                 raw_lines = self.helper.tail_file(active_log_path, log_lines)
@@ -172,9 +179,11 @@ class ApiServersServerLogFilesHandler(ApiServersServerLogsHandler):
             )
 
         server_data = self.controller.servers.get_server_data_by_id(server_id)
-        active_log_path = self.helper.resolve_log_path(
-            pathlib.Path(server_data["path"], server_data["log_path"])
+        active_log_path = Helpers.server_log_path(
+            server_data["path"], server_data["log_path"]
         )
+        if active_log_path is None:
+            return self._finish_traversal()
 
         files = self.file_helper.list_log_files(active_log_path.parent)
         for entry in files:

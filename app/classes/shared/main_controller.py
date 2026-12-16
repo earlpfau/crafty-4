@@ -44,6 +44,28 @@ from app.classes.shared.websocket_manager import WebSocketManager
 logger = logging.getLogger(__name__)
 
 MODDED_TYPES = ["forge-installer", "neoforge-installer"]
+
+
+def download_jar_server_file(create_data: dict) -> str:
+    """Build the Java download server file name.
+
+    Args:
+        create_data (dict): Download data containing ``type`` and, for modded
+            types, ``version``.
+
+    Returns:
+        str: ``<type>-<version>.jar`` for modded types, or ``<type>.jar``.
+
+    Raises:
+        KeyError: If a required key is missing.
+    """
+    # Modded types need the version because that's how we create the
+    # execution command. This needs to be changed in the future. Too messy.
+    if create_data["type"] in MODDED_TYPES:
+        return f"{create_data['type']}-{create_data['version']}.jar"
+    return f"{create_data['type']}.jar"
+
+
 TRAVERSAL_ERROR = "Failed to import server due to traversal"
 
 
@@ -262,15 +284,13 @@ class Controller:
             except FileExistsError:
                 final_path += "_" + server["server_id"]
                 os.mkdir(final_path)
+            # log_path may be a glob (e.g. Hytale's per-boot files); resolve to
+            # the newest matching file before copying it into the archive.
+            active_log = Helpers.server_log_path(server["path"], server["log_path"])
+            if active_log is None:
+                continue
             try:
-                # log_path may be a glob (e.g. Hytale's per-boot files); resolve to
-                # the newest matching file before copying it into the archive.
-                FileHelpers.copy_file(
-                    Helpers.resolve_log_path(
-                        pathlib.Path(server["path"], server["log_path"])
-                    ),
-                    final_path,
-                )
+                FileHelpers.copy_file(active_log, final_path)
             except Exception as e:
                 logger.warning(f"Failed to copy file with error: {e}")
         # Copy crafty logs to archive dir
@@ -461,11 +481,7 @@ class Controller:
             monitoring_type = "steam_cmd"
         if data["create_type"] == "minecraft_java":
             if root_create_data["create_type"] == "download_jar":
-                server_file = f"{create_data['type']}.jar"
-                if create_data["type"] in MODDED_TYPES:  # Modded types need version
-                    # because that's how we create the execution command.
-                    # This needs to be changed in the future. Too messy.
-                    server_file = f"{create_data['type']}-{create_data['version']}.jar"
+                server_file = download_jar_server_file(create_data)
 
                 # Create an EULA file
                 if "agree_to_eula" in create_data:

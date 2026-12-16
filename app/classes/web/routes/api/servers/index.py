@@ -1,8 +1,14 @@
 import logging
+import os
 
 from jsonschema import ValidationError, validate
 import orjson
+from app.classes.helpers.helpers import Helpers
 from app.classes.models.crafty_permissions import EnumPermissionsCrafty
+from app.classes.shared.main_controller import (
+    MODDED_TYPES,
+    download_jar_server_file,
+)
 from app.classes.web.base_api_handler import BaseApiHandler
 
 logger = logging.getLogger(__name__)
@@ -906,7 +912,139 @@ new_server_schema = {
 }
 
 
+def _inner_create_data(data: dict) -> dict:
+    # Same lookup as create_api_server.
+    root_create_data = data.get(f"{data['create_type']}_create_data", {})
+    return root_create_data.get(
+        f"{root_create_data.get('create_type')}_create_data", {}
+    )
+
+
+def _requests_start_command(data: dict) -> bool:
+    return "command" in _inner_create_data(data)
+
+
+# Request fields that create_api_server puts into the start command.
+_SERVER_FILE_FIELDS = ("executable", "jarfile")
+
+
+def _bad_server_file_field(data: dict, server_path: str) -> str | None:
+    """Find the first invalid server file field in a create request.
+
+    File names enter the start command without quotes, so whitespace and quotes
+    can add arguments. Paths must also stay within the server directory.
+
+    Args:
+        data (dict): Validated create request body.
+        server_path (str): New server directory or a stand-in that file paths
+            must resolve inside.
+
+    Returns:
+        str | None: ``version`` for an invalid modded Java download name,
+            ``type`` for another invalid Java download name, or the first
+            invalid inner ``executable`` or ``jarfile`` field. Absent fields
+            are skipped. Returns None if all checks pass.
+
+    Raises:
+        KeyError: If a required create data key is missing.
+    """
+    root_create_data = data.get(f"{data['create_type']}_create_data", {})
+    create_data = _inner_create_data(data)
+    if (
+        data["create_type"] == "minecraft_java"
+        and root_create_data.get("create_type") == "download_jar"
+        and not Helpers.is_plain_server_file(
+            download_jar_server_file(create_data), server_path
+        )
+    ):
+        return "type" if create_data["type"] not in MODDED_TYPES else "version"
+    for field in _SERVER_FILE_FIELDS:
+        value = create_data.get(field)
+        if value is None:
+            continue
+        if not Helpers.is_plain_server_file(value, server_path):
+            return field
+    return None
+
+
+def _requested_port(data: dict) -> int:
+    # Hytale and SteamCMD fall through to the Bedrock default, as before.
+    if data["monitoring_type"] == "minecraft_java":
+        return data.get("minecraft_java_monitoring_data", {}).get("port", 25565)
+    return data.get("minecraft_bedrock_monitoring_data", {}).get("port", 19132)
+
+
 class ApiServersIndexHandler(BaseApiHandler):
+    def _require_allowed_create_fields(self, auth_data: tuple, data: dict) -> bool:
+        """Validate permissions and file fields for server creation.
+
+        Writes a 403 ``NOT_AUTHORIZED`` response with ``validators.insufficientPerms``
+        when a non-superuser supplies an inner ``command``. Writes a 400
+        ``INVALID_JSON_SCHEMA`` response with the field name and
+        ``validators.serverFilePath`` when a server file field fails validation.
+        An invalid ``log_location`` produces a 400 ``INVALID_JSON_SCHEMA``
+        response with the field name and ``validators.serverDirPath``. Its path
+        is checked with ``is_path_within`` against a fresh UUID path under
+        ``servers_dir`` representing the new server directory.
+
+        Args:
+            auth_data (tuple): User information returned by authentication.
+            data (dict): Validated request body.
+
+        Returns:
+            bool: ``True`` if all checks pass; otherwise ``False``.
+        """
+        # Only superusers may set the start command, the same as PATCH.
+        if _requests_start_command(data) and not self.is_superuser(auth_data):
+            self.finish_json(
+                403,
+                {
+                    "status": "error",
+                    "error": "NOT_AUTHORIZED",
+                    "error_data": self.helper.translation.translate(
+                        "validators", "insufficientPerms", auth_data[4]["lang"]
+                    ),
+                },
+            )
+            return False
+        # The new server's directory doesn't exist yet. A fresh name under
+        # servers_dir stands in for it, so paths are checked against the same
+        # parent create_api_server will use. This check belongs in
+        # create_api_server once its create type elif chain is refactored.
+        new_server_path = os.path.join(self.helper.servers_dir, Helpers.create_uuid())
+        bad_field = _bad_server_file_field(data, new_server_path)
+        if bad_field:
+            self._finish_bad_path(auth_data, bad_field, "serverFilePath")
+            return False
+        if not Helpers.is_path_within(new_server_path, data.get("log_location", "")):
+            self._finish_bad_path(auth_data, "log_location", "serverDirPath")
+            return False
+        return True
+
+    def _finish_bad_path(self, auth_data: tuple, field: str, message_key: str):
+        """Write a localized 400 ``INVALID_JSON_SCHEMA`` response.
+
+        Args:
+            auth_data (tuple): Authentication data containing the user's language.
+            field (str): Field name to include in the error data.
+            message_key (str): Key in the ``validators`` translations.
+
+        Returns:
+            None: The error data contains the field name, a space, and the
+                translated message.
+        """
+        self.finish_json(
+            400,
+            {
+                "status": "error",
+                "error": "INVALID_JSON_SCHEMA",
+                "error_data": f"{field} "
+                + self.helper.translation.translate(
+                    "validators", message_key, auth_data[4]["lang"]
+                ),
+            },
+        )
+
     def get(self):
         auth_data = self.authenticate_user()
         if not auth_data:
@@ -967,18 +1105,10 @@ class ApiServersIndexHandler(BaseApiHandler):
                     "error_data": f"{str(err)}",
                 },
             )
-        # Check to make sure port is allowable
-        if data["monitoring_type"] == "minecraft_java":
-            try:
-                port = data["minecraft_java_monitoring_data"]["port"]
-            except:
-                port = 25565
-        else:
-            try:
-                port = data["minecraft_bedrock_monitoring_data"]["port"]
-            except:
-                port = 19132
-        if port > 65535 or port < 1:
+        if not self._require_allowed_create_fields(auth_data, data):
+            return
+        port = _requested_port(data)
+        if not 1 <= port <= 65535:
             self.finish_json(
                 405,
                 {

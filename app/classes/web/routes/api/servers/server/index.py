@@ -3,6 +3,7 @@ import json
 from jsonschema import validate
 from jsonschema.exceptions import ValidationError
 from playhouse.shortcuts import model_to_dict
+from app.classes.helpers.helpers import Helpers
 from app.classes.models.server_permissions import EnumPermissionsServer
 from app.classes.remote_stats.ping import PING_MODES
 from app.classes.web.base_api_handler import BaseApiHandler
@@ -224,7 +225,49 @@ basic_server_patch_schema = {
 }
 
 
+# PATCH fields that must resolve inside the server directory.
+_SERVER_DIR_FIELDS = ("executable", "log_path")
+
+
 class ApiServersServerIndexHandler(BaseApiHandler):
+    def _patch_schema(self, auth_data: tuple) -> dict:
+        # prevent general users from becoming bad actors
+        if self.is_superuser(auth_data):
+            return server_patch_schema
+        return basic_server_patch_schema
+
+    def _require_paths_in_server_dir(
+        self, auth_data: tuple, data: dict, server_path: str
+    ) -> bool:
+        """Check that supplied server paths resolve inside the server directory.
+
+        Writes a 400 ``INVALID_JSON_SCHEMA`` response with the field name and
+        translated ``validators.serverDirPath`` message for the first invalid path.
+
+        Args:
+            auth_data (tuple): User information returned by authentication.
+            data (dict): Validated request body.
+            server_path (str): Server directory path.
+
+        Returns:
+            bool: True if all supplied paths are inside the directory, else False.
+        """
+        for field in _SERVER_DIR_FIELDS:
+            if field in data and not Helpers.is_path_within(server_path, data[field]):
+                self.finish_json(
+                    400,
+                    {
+                        "status": "error",
+                        "error": "INVALID_JSON_SCHEMA",
+                        "error_data": f"{field} "
+                        + self.helper.translation.translate(
+                            "validators", "serverDirPath", auth_data[4]["lang"]
+                        ),
+                    },
+                )
+                return False
+        return True
+
     def get(self, server_id: str):
         auth_data = self.authenticate_user()
         if not auth_data:
@@ -270,11 +313,7 @@ class ApiServersServerIndexHandler(BaseApiHandler):
             )
 
         try:
-            # prevent general users from becoming bad actors
-            if self.is_superuser(auth_data):
-                validate(data, server_patch_schema)
-            else:
-                validate(data, basic_server_patch_schema)
+            validate(data, self._patch_schema(auth_data))
         except ValidationError as why:
             offending_key = ""
             if why.schema.get("fill", None):
@@ -326,6 +365,8 @@ class ApiServersServerIndexHandler(BaseApiHandler):
             )
 
         server_obj = self.controller.servers.get_server_obj(server_id)
+        if not self._require_paths_in_server_dir(auth_data, data, server_obj.path):
+            return
         java_flag = False
         for key in data:
             # If we don't validate the input there could be security issues
