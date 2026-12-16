@@ -1009,9 +1009,8 @@ class ApiServersIndexHandler(BaseApiHandler):
             return False
         # The new server's directory doesn't exist yet. A fresh name under
         # servers_dir stands in for it, so paths are checked against the same
-        # parent create_api_server will use.
-        # TODO: Temporary. Move into create_api_server after its planned
-        # refactor to cut complexity and replace the create type elif chain.
+        # parent create_api_server will use. This check belongs in
+        # create_api_server once its create type elif chain is refactored.
         new_server_path = os.path.join(self.helper.servers_dir, Helpers.create_uuid())
         bad_field = _bad_server_file_field(data, new_server_path)
         if bad_field:
