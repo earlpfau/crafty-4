@@ -1092,21 +1092,35 @@ class Helpers:
 
     @staticmethod
     def server_log_path(server_path, log_path):
-        """Find the log path and check that it resolves inside the server directory.
+        """Get the log file path for a server.
 
-        Glob patterns select the newest match by modification time. Literal paths
-        and patterns without matches are returned unchanged. Paths outside the
-        server directory are logged and rejected.
+        Join log_path to server_path and expand any glob to the match with the
+        latest modification time. Expansion leaves literal paths and unmatched
+        patterns unchanged.
+
+        Callers use the parent of the returned path as the log directory.
+        Returning the server directory would make the shared servers folder
+        the log directory.
 
         Args:
-            server_path: Server directory path.
-            log_path: Absolute path or path relative to the server directory.
+            server_path: Path to the server directory.
+            log_path: Log file path, absolute or relative to server_path.
 
         Returns:
-            pathlib.Path or None: The expanded path before symlink resolution, or
-                None if it resolves outside the server directory.
+            pathlib.Path or None: The expanded path with symlinks intact.
+            If it names an existing directory or resolves outside server_path,
+            log a warning and return None. Directory paths include an empty
+            log_path, ``.``, and the name of an existing folder.
         """
         active_log = Helpers.resolve_log_path(pathlib.Path(server_path, log_path))
+        if active_log.is_dir():
+            # An empty or directory log_path would make callers treat the
+            # directory's parent (the shared servers folder) as the log folder.
+            logger.warning(
+                f"Log path {log_path!r} for server directory {server_path} is a "
+                "directory, not a log file. Ignoring it."
+            )
+            return None
         # Resolve first so the check does not join server_path a second time.
         if Helpers.is_path_within(server_path, active_log.resolve()):
             return active_log
